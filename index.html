@@ -160,6 +160,96 @@ const SUBJECTS = ["공법", "민사법", "형사법"];
 // 사례형 사이트와 같은 규칙이다. 과목은 id 앞머리에서 읽는다.
 const INCOMING_EXAM = new URLSearchParams(location.search).get("exam");
 const INCOMING_SUBJECT = INCOMING_EXAM && SUBJECTS.includes(INCOMING_EXAM.split("_")[0]) ? INCOMING_EXAM.split("_")[0] : null;
+// 허브 주간 세트에서 넘어올 때 — ?task=서면 번호(그 서면 탭으로 연다) · ?set=주 이름(점수판에 그 주의 점수로 남는다)
+const INCOMING_TASK = Number(new URLSearchParams(location.search).get("task")) || null;
+const INCOMING_SET = new URLSearchParams(location.search).get("set");
+
+/* ── 네 앱 주고받기 — 사례형(CASE_Practice)과 같은 규칙 ─────────────────
+   네 앱과 허브가 같은 주소 아래라 localStorage 를 같이 본다.
+     lawmj_scores_v1 → 허브 점수판. AI 채점 점수(k:'record').
+     lawmj_inbox_v1  → 암기장. 첨삭의 「놓친 것」에 적힌 쟁점을 「암기장의 이 줄」이라고 보낸다(암기장이 열릴 때 「모름」으로 찍는다).
+   쟁점이 암기장의 어느 줄인지는 data/br_issues.json 이 안다(Core_Notes/tools/build_bridge.js 가 만든다). */
+const INBOX_KEY = 'lawmj_inbox_v1',
+  SCORES_KEY = 'lawmj_scores_v1';
+const nrm = s => (s || '').replace(/[^가-힣A-Za-z0-9]/g, '');
+const bigr = s => {
+  const n = nrm(s),
+    g = new Set();
+  for (let i = 0; i < n.length - 1; i++) g.add(n.slice(i, i + 2));
+  return g;
+};
+const issueNames = is => {
+  const a = [is.label].concat(is.aliases || []);
+  return [...new Set(a.concat(a.map(n => n.replace(/\(.*?\)/g, ''))).map(nrm).filter(n => n.length >= 2))];
+};
+// 「놓친 것」 한 줄(이름 + 모범 문장)에 그 쟁점이 들어 있는가 — 이름이 통째로 있거나, 다섯 글자 넘는 이름의 글자쌍이 75% 넘게 겹치면 그렇다고 본다.
+// (기록형은 문항별로 좁힐 수 없어 회차의 쟁점 전부가 후보다 — 짧은 이름을 느슨하게 보면 「등기부취득시효」 줄에 「선의취득」이 딸려 온다)
+// 모델은 쟁점 표의 이름이 아니라 풀어 쓴 말로 적으므로 줄 전체를 보고, 후보는 이 회차의 쟁점으로만 좁힌다.
+const lineHasIssue = (is, line) => {
+  const w = nrm(line),
+    lg = bigr(line);
+  return issueNames(is).some(n => {
+    if (w.includes(n)) return true;
+    const ng = bigr(n);
+    if (ng.size < 4) return false;
+    let c = 0;
+    ng.forEach(x => {
+      if (lg.has(x)) c++;
+    });
+    return c / ng.size >= 0.75;
+  });
+};
+let BR_ISSUES = null;
+const loadBrIssues = () => BR_ISSUES || (BR_ISSUES = fetch('data/br_issues.json').then(r => r.ok ? r.json() : {}).catch(() => ({})));
+const ISSUE_MAPS = {};
+const loadIssueMap = subject => ISSUE_MAPS[subject] || (ISSUE_MAPS[subject] = fetch(`data/issues_${encodeURIComponent(subject)}.json`).then(r => r.ok ? r.json() : {}).then(j => {
+  const m = {};
+  (j.issues || []).forEach(i => {
+    m[i.id] = i;
+  });
+  return m;
+}).catch(() => ({})));
+// 놓친 쟁점을 암기장의 그 줄로 보낸다. 보낸 줄 수를 돌려준다(줄을 못 찾으면 0).
+async function sendMissed(examId, ids) {
+  const br = await loadBrIssues(),
+    subs = br.subs || [],
+    rows = [];
+  ids.forEach(id => {
+    const v = (br[examId] || {})[id] || (br['*'] || {})[id];
+    if (!v) return;
+    v.split(';').forEach(r => {
+      const p = r.split('|');
+      if (subs[+p[0]]) rows.push({
+        s: subs[+p[0]],
+        u: p[1],
+        b: p[2],
+        f: '기록형',
+        t: Date.now()
+      });
+    });
+  });
+  if (!rows.length) return 0;
+  try {
+    const a = JSON.parse(localStorage.getItem(INBOX_KEY) || '[]') || [];
+    rows.forEach(x => {
+      if (!a.some(y => y.b === x.b)) a.push(x);
+    });
+    localStorage.setItem(INBOX_KEY, JSON.stringify(a.slice(-400)));
+    return rows.length;
+  } catch {
+    return 0;
+  }
+}
+const pushScore = rec => {
+  try {
+    const a = JSON.parse(localStorage.getItem(SCORES_KEY) || '[]') || [];
+    a.push({
+      t: Date.now(),
+      ...rec
+    });
+    localStorage.setItem(SCORES_KEY, JSON.stringify(a.slice(-300)));
+  } catch {}
+};
 
 // AI 채점 Worker — 사례형과 같은 워커를 쓴다(시험 ID 꼬리 _기록 으로 갈린다).
 // 비워 두면 채점 버튼만 숨고 나머지는 그대로 돌아간다.
@@ -540,6 +630,12 @@ function Solve({
     title: "답안",
     points: null
   }];
+  // 허브 주간 세트가 서면까지 골라 보냈으면 그 서면 탭으로 연다(이 회차를 처음 열 때 한 번만)
+  useEffect(() => {
+    if (!d || !INCOMING_TASK || exam.id !== INCOMING_EXAM) return;
+    const i = (d.tasks || []).findIndex(t => t.no === INCOMING_TASK);
+    if (i > 0) setTab(i);
+  }, [d]);
   const cur = tasks[Math.min(tab, tasks.length - 1)];
   const key = `t${cur.no}`;
 
@@ -750,6 +846,29 @@ function Solve({
         });
         // 탭을 옮겼다 돌아와도 방금 받은 첨삭이 그대로 있어야 한다
         setPast(p => [rec, ...p]);
+        // 허브 점수판에 남긴다(주간 세트로 들어왔으면 그 주의 점수로)
+        pushScore({
+          k: 'record',
+          set: exam.id === INCOMING_EXAM && INCOMING_SET || null,
+          area: subject,
+          label: `${exam.label || d && d.label || exam.id} ${cur.title}`,
+          score,
+          max: cur.points || 100,
+          sec: elapsed
+        });
+      }
+      // 첨삭의 「놓친 것」에 적힌 쟁점을 암기장의 그 줄로 보낸다
+      const lost = (bodyText.split(/^##\s*놓친\s*(?:것|쟁점).*$/m)[1] || '').split(/^##\s/m)[0].match(/^\s*[-*]\s*\*\*.+$/gm) || [];
+      const issueIds = exam.issueIds || d && d.issueIds || [];
+      if (lost.length && issueIds.length) {
+        const imap = await loadIssueMap(subject);
+        const ids = issueIds.filter(id => imap[id] && lost.some(line => lineHasIssue(imap[id], line)));
+        if (ids.length) {
+          const n = await sendMissed(exam.id, ids);
+          if (n) put({
+            sent: n
+          });
+        }
       }
     } catch (e) {
       put({
@@ -786,6 +905,7 @@ function Solve({
     score: grade.score,
     error: grade.error,
     running: grade.running,
+    sent: grade.sent,
     at: null
   } : picked ? {
     text: picked.feedback,
@@ -996,7 +1116,7 @@ function Solve({
     style: {
       marginTop: 8
     }
-  }, "점수와 첨삭이 이 기기의 기록에 저장되었습니다 — 다음에 들어와도 그대로 보입니다."), shown.at && !isLive && /*#__PURE__*/React.createElement("div", {
+  }, "점수와 첨삭이 이 기기의 기록에 저장되었습니다 — 다음에 들어와도 그대로 보입니다.", shown.sent > 0 && ` 놓친 쟁점의 암기장 줄 ${shown.sent}개를 「모름」으로 보냈습니다.`), shown.at && !isLive && /*#__PURE__*/React.createElement("div", {
     className: "row",
     style: {
       marginTop: 9
