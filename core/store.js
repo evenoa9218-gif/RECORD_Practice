@@ -28,6 +28,9 @@
   let _db = null;
   let _uid = null;
   let _remote = null;             // {url} — Firebase RTDB REST. 없으면 로컬 전용
+  // 선택형·암기장이 쓰는 것과 같은 Firebase. init({remoteUrl:false}) 로만 끈다.
+  const DEFAULT_REMOTE = 'https://project-1720248149706690221-default-rtdb.asia-southeast1.firebasedatabase.app';
+  let _syncing = null;            // 서버와 맞추는 중인 약속 — 읽기 함수가 잠깐(최대 4초) 기다린다
 
   // ── IndexedDB 초기화 ─────────────────────────────────
   function openDB() {
@@ -83,13 +86,106 @@
 
   const safeId = (s) => String(s).replace(/[.#$\[\]\/]/g, '_');
 
+  // ── 아이디로 기기 잇기 (2026-12-07 의견 #21) ─────────
+  //   같은 아이디면 어느 기기에서 열어도 기록·진도·본문 표시가 이어진다.
+  //   서버 자리: case_users/<ID>/{records, progress, notes, gone}
+  //   기록은 고치는 일이 없어서 at(만든 시각)으로 같은 것을 가리고, 한쪽에만 있는 것을 서로 채운다.
+  //   지운 기록은 gone/<at> 에 남겨 다른 기기가 되살려 올리지 않게 한다.
+  //   답안 전문·첨삭은 body 한 줄(JSON 글)로 싣는다 — 첨삭 객체의 열쇠에 Firebase 가 못 받는 글자(. $ # [ ] /)가 섞일 수 있다.
+  function pack(r) {
+    const { text, feedback, ...light } = r;
+    return { ...light, body: JSON.stringify({ text: text || '', feedback: feedback || null }) };
+  }
+  function unpack(at, v, uid) {
+    let b = {};
+    try { b = JSON.parse(v.body || '{}') || {}; } catch (_) {}
+    const o = { ...v }; delete o.body;
+    const text = b.text || '';
+    return { examId: null, label: null, round: 1, issueIds: [], seconds: 0, correct: null, score: null, maxScore: null,
+             ...o, at: Number(at), uid, text, chars: text.length, feedback: b.feedback || null };
+  }
+  async function settle() {
+    if (!_syncing) return;
+    await Promise.race([_syncing.catch(() => 0), new Promise(r => setTimeout(r, 4000))]);
+  }
+  async function pullAll() {
+    const uid = _uid;
+    if (!_remote || !uid) return 0;
+    const base = `case_users/${safeId(uid)}`;
+    let srv;
+    try {
+      const r = await fetch(`${_remote.url}/${base}.json`, { cache: 'no-store' });
+      if (!r.ok) return 0;
+      srv = (await r.json()) || {};
+    } catch (_) { return 0; }           // 오프라인 — 이 기기 것만 쓴다
+    if (uid !== _uid) return 0;         // 그 사이 아이디가 바뀌었다
+    let n = 0;
+    const gone = srv.gone || {};
+    const recs = srv.records || {};
+
+    // 기록
+    const mine = (await reqP((await tx(ST_RECORDS, 'readonly')).getAll())).filter(r => r.uid === uid);
+    const have = new Set(mine.map(r => String(r.at)));
+    for (const [at, v] of Object.entries(recs)) {
+      if (!v || have.has(at) || gone[at]) continue;
+      try { await reqP((await tx(ST_RECORDS, 'readwrite')).add(unpack(at, v, uid))); n++; } catch (_) {}
+    }
+    for (const r of mine) {
+      const at = String(r.at);
+      if (gone[at]) { try { await reqP((await tx(ST_RECORDS, 'readwrite')).delete(r.at)); n++; } catch (_) {} continue; }
+      if (!recs[at]) remoteSet(`${base}/records/${at}`, pack(r));   // 잇기 전에 이 기기에서만 쓴 것
+    }
+
+    // 진도(과목·회차) — 칸을 합친다. 같은 칸이면 이 기기 값(예전 sync 와 같은 규칙)
+    const kv = (await reqP((await tx(ST_KV, 'readonly')).getAll())) || [];
+    const prog = srv.progress || {};
+    const seen = new Set();
+    for (const [subj, rounds] of Object.entries(prog)) {
+      for (const [rk, obj] of Object.entries(rounds || {})) {
+        const k = `prog:${uid}:${subj}:${rk.replace(/^r/, '')}`;
+        seen.add(k);
+        const local = ((kv.find(x => x.k === k) || {}).v) || {};
+        const next = { ...(obj || {}), ...local };
+        if (Object.keys(next).length > Object.keys(local).length) { await Store._kvSet(k, next); n++; }
+        if (Object.keys(next).length > Object.keys(obj || {}).length) remoteSet(`${base}/progress/${subj}/${rk}`, next);
+      }
+    }
+    const pfx = `prog:${uid}:`;
+    for (const x of kv) {
+      if (!x.k.startsWith(pfx) || seen.has(x.k) || !x.v || !Object.keys(x.v).length) continue;
+      const rest = x.k.slice(pfx.length), i = rest.lastIndexOf(':');
+      remoteSet(`${base}/progress/${rest.slice(0, i)}/r${rest.slice(i + 1)}`, x.v);
+    }
+
+    // 본문 표시(형광펜·밑줄·고친 글) — 나중에 고친 쪽(t)을 남긴다
+    const notes = srv.notes || {};
+    const npfx = `note:${uid}:`;
+    const local = {};
+    kv.forEach(x => { if (x.k.startsWith(npfx)) local[x.k.slice(npfx.length)] = x.v; });
+    const upNotes = new Set(Object.keys(local));
+    for (const v of Object.values(notes)) {
+      if (!v || !v.d) continue;
+      const l = local[v.d];
+      if (!l || (v.t || 0) > (l.t || 0)) {
+        await Store._kvSet(npfx + v.d, { edited: typeof v.edited === 'string' ? v.edited : null, marks: v.marks || [], t: v.t || 0 });
+        n++;
+      }
+      if (l && (l.t || 0) <= (v.t || 0)) upNotes.delete(v.d);
+    }
+    upNotes.forEach(d => { const l = local[d]; remoteSet(`${base}/notes/${safeId(d)}`, { d, edited: l.edited, marks: l.marks || [], t: l.t || 0 }); });
+
+    if (n) try { global.dispatchEvent(new Event('lawhub-sync')); } catch (_) {}
+    return n;
+  }
+
   // ── 공개 API ─────────────────────────────────────────
   const Store = {
     /** @param {{remoteUrl?:string}} opts */
     async init(opts = {}) {
       await openDB();
-      if (opts.remoteUrl) _remote = { url: opts.remoteUrl.replace(/\/$/, '') };
+      if (opts.remoteUrl !== false) _remote = { url: (opts.remoteUrl || DEFAULT_REMOTE).replace(/\/$/, '') };
       _uid = localStorage.getItem('lawhub_uid') || null;
+      if (_uid) _syncing = pullAll();
       return { uid: _uid, remote: !!_remote };
     },
 
@@ -99,6 +195,7 @@
       _uid = uid || null;
       if (_uid) localStorage.setItem('lawhub_uid', _uid);
       else localStorage.removeItem('lawhub_uid');
+      _syncing = _uid ? pullAll() : null;
       return _uid;
     },
 
@@ -138,15 +235,15 @@
       };
       const s = await tx(ST_RECORDS, 'readwrite');
       await reqP(s.add(rec));
-      // 원격에는 답안 전문 제외한 요약만 (용량·프라이버시)
-      const { text, feedback, ...light } = rec;
-      remoteSet(`case_users/${safeId(_uid)}/records/${rec.at}`, light);
+      // 원격에도 전문까지 올린다 — 기기를 바꾸면 답안·첨삭이 이어져야 한다(의견 #21)
+      remoteSet(`case_users/${safeId(_uid)}/records/${rec.at}`, pack(rec));
       return rec;
     },
 
     /** @param {{subject?:string, examId?:string, mode?:string, limit?:number}} filter */
     async getRecords(filter = {}) {
       if (!_uid) return [];
+      await settle();
       const s = await tx(ST_RECORDS, 'readonly');
       const all = await reqP(s.getAll());
       let out = all.filter(r => r.uid === _uid);
@@ -161,6 +258,7 @@
       const s = await tx(ST_RECORDS, 'readwrite');
       await reqP(s.delete(at));
       remoteSet(`case_users/${safeId(_uid)}/records/${at}`, null);
+      remoteSet(`case_users/${safeId(_uid)}/gone/${at}`, true);
     },
 
     /**
@@ -197,6 +295,7 @@
 
     // ── 진도(회독) ───────────────────────────────────
     async getProgress(subject, round = 1) {
+      await settle();
       const v = await this._kvGet(`prog:${_uid}:${subject}:${round}`);
       return v || {};
     },
@@ -216,14 +315,17 @@
     // ── 본문 표시(형광펜·밑줄)와 고친 글 — core/richdoc.js 가 쓴다 ─────────
     //   docId 예: "공법_변시_15회_사례:rubric". 값 {edited: string|null, marks: [...]}
     //   기기 안(IndexedDB)에만 둔다. 표시도 고친 글도 없으면 지운다.
-    async getNote(docId) { return _uid ? await this._kvGet(`note:${_uid}:${docId}`) : null; },
+    async getNote(docId) { if (!_uid) return null; await settle(); return await this._kvGet(`note:${_uid}:${docId}`); },
     async setNote(docId, v) {
       if (!_uid) return;
       if (!v || (typeof v.edited !== 'string' && !(v.marks || []).length)) {
         const s = await tx(ST_KV, 'readwrite');
+        remoteSet(`case_users/${safeId(_uid)}/notes/${safeId(docId)}`, null);
         return reqP(s.delete(`note:${_uid}:${docId}`));
       }
-      return this._kvSet(`note:${_uid}:${docId}`, { edited: typeof v.edited === 'string' ? v.edited : null, marks: v.marks || [] });
+      const val = { edited: typeof v.edited === 'string' ? v.edited : null, marks: v.marks || [], t: Date.now() };
+      remoteSet(`case_users/${safeId(_uid)}/notes/${safeId(docId)}`, { d: docId, ...val });
+      return this._kvSet(`note:${_uid}:${docId}`, val);
     },
 
     // ── 내부 KV ──────────────────────────────────────
@@ -240,6 +342,7 @@
     /** 원격 → 로컬 병합. 현재는 진도만. (Firestore 전환 시 확장) */
     async sync(subject) {
       if (!_remote || !_uid) return { synced: false };
+      if (!subject) { _syncing = pullAll(); return { synced: true, merged: await _syncing }; }
       let merged = 0;
       for (let r = 1; r <= 4; r++) {
         const remote = await remoteGet(`case_users/${safeId(_uid)}/progress/${subject}/r${r}`);

@@ -17,7 +17,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
-<script src="core/store.js?v=2"></script>
+<script src="core/store.js?v=3"></script>
 <script src="core/richdoc.js?v=6"></script>
 <script>
 // 테마는 네 앱이 같은 키를 쓴다. 없으면 라이트.
@@ -349,6 +349,9 @@ async function getJSON(url){
 /* ── 목록 ───────────────────────────────────────────── */
 function List({subject, onOpen}){
   const [idx,setIdx] = useState(null);
+  // 다른 기기에서 쓴 첨삭이 늦게 도착하면(store.js 기기 잇기) 목록을 다시 센다
+  const [syncTick,setSyncTick] = useState(0);
+  useEffect(()=>{ const h=()=>setSyncTick(t=>t+1); window.addEventListener('lawhub-sync',h); return ()=>window.removeEventListener('lawhub-sync',h); },[]);
   const [reg,setReg] = useState(null);      // 쟁점 레지스트리
   const [err,setErr] = useState(null);
   const [kind,setKind] = useState("전체");
@@ -375,7 +378,7 @@ function List({subject, onOpen}){
       .then(d=>{ if(live) setReg(d); })
       .catch(()=>{ if(live) setReg({issues:[]}); });
     Store.getProgress(subject,1).then(p=>{ if(live) setDone(p||{}); });
-    // 첨삭은 기기에만 남는다. 목록에서 보이지 않으면 받아 놓고도 다시 찾지 못한다.
+    // 받은 첨삭을 목록에 표시한다. 목록에서 보이지 않으면 받아 놓고도 다시 찾지 못한다.
     Store.getRecords({subject, mode:'record'}).then(rs=>{
       if(!live) return;
       const m = {};
@@ -383,7 +386,7 @@ function List({subject, onOpen}){
       setFb(m);
     }).catch(()=>{});
     return ()=>{ live = false; };
-  },[subject]);
+  },[subject, syncTick]);
 
   if(err) return <div className="card" style={{borderColor:'var(--no)'}}>{err}</div>;
   if(!idx) return <div className="card">불러오는 중…</div>;
@@ -592,7 +595,7 @@ function Solve({subject, exam, onBack}){
   };
 
   // AI 채점 — Worker가 SSE로 흘려보내는 피드백을 받아 쌓는다.
-  // 피드백 전문은 이 기기에만 남고(Store.record), 원격에는 점수·시간만 간다.
+  // 피드백 전문은 Store.record 로 남고, 같은 ID 서버 자리에도 함께 올라간다(store.js 기기 잇기).
   const runGrade = async()=>{
     const text = (answers[key]||"").trim();
     if(!text || !GRADER_URL || grades[key]?.running) return;
