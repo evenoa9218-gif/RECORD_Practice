@@ -1,0 +1,32 @@
+{
+  "name": "기록형 대비",
+  "short_name": "기록형",
+  "description": "기록을 읽고 소장·변론요지서 작성",
+  "lang": "ko",
+  "id": "/RECORD_Practice/",
+  "start_url": "/RECORD_Practice/",
+  "scope": "/RECORD_Practice/",
+  "display": "standalone",
+  "theme_color": "#ecf4fb",
+  "background_color": "#ecf4fb",
+  "icons": [
+    {
+      "src": "/RECORD_Practice/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/RECORD_Practice/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/RECORD_Practice/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
