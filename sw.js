@@ -14,7 +14,7 @@
  */
 'use strict';
 
-const VERSION = 'rp-v23';   // v23: 자체 홈 화면 아이콘(법봉) · v22: 아이디·비밀번호 로그인(/auth.js) — 기록은 로그인한 사람만 읽고 쓴다 · v21: 아이디로 기기 잇기 · v2: 본문 꾸밈·형광펜(core/richdoc.js)
+const VERSION = 'rp-v23';   // v23: 자체 홈 화면 아이콘(저울 문서) · v22: 아이디·비밀번호 로그인(/auth.js) — 기록은 로그인한 사람만 읽고 쓴다 · v21: 아이디로 기기 잇기 · v2: 본문 꾸밈·형광펜(core/richdoc.js)
 const SHELL = `record-shell-${VERSION}`;
 const DATA = `record-data-${VERSION}`;
 const KEEP = new Set([SHELL, DATA]);
