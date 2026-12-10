@@ -536,6 +536,20 @@ function List({subject, onOpen}){
 
 /* ── 풀이 ───────────────────────────────────────────── */
 
+// 긴 글(기록·사례 지문)에서 맨 위로 — 두 화면 넘게 내려가면 오른쪽 아래(의견 단추 위)에 뜬다(2026-12-10 점검: 기록 하나가 폰에서 2만 8천px)
+function ToTop(){
+  const [on,setOn] = useState(false);
+  useEffect(()=>{
+    const f = ()=>setOn(window.scrollY > window.innerHeight*2);
+    f(); window.addEventListener('scroll', f, {passive:true});
+    return ()=>window.removeEventListener('scroll', f);
+  },[]);
+  if(!on) return null;
+  return <button type="button" aria-label="맨 위로" title="맨 위로" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}
+    style={{position:'fixed',right:12,bottom:66,zIndex:50,width:40,height:40,borderRadius:20,border:'1px solid var(--bd)',
+      background:'var(--sf)',color:'var(--tx2)',fontSize:17,lineHeight:1,cursor:'pointer',boxShadow:'0 2px 10px rgba(0,0,0,.14)',opacity:.88}}>↑</button>;
+}
+
 function Solve({subject, exam, onBack}){
   const [d,setD] = useState(null);
   const [err,setErr] = useState(null);
@@ -926,7 +940,7 @@ function App(){
       </div>
       <div className={"wrap"+(exam?" wide":"")}>
         {exam
-          ? <Solve subject={subject} exam={exam} onBack={back} />
+          ? <><Solve subject={subject} exam={exam} onBack={back} /><ToTop /></>
           : <List subject={subject} onOpen={setExam} />}
       </div>
     </div>
