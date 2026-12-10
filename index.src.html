@@ -161,7 +161,37 @@ textarea:focus{outline:none;border-color:var(--gold)}
 <div id="root"><div class="empty">불러오는 중…</div></div>
 
 <script type="text/babel" data-presets="react">
-const { useState, useEffect } = React;
+const { useState, useEffect, useRef } = React;
+/* ── 폰 「뒤로」(브라우저·안드로이드 뒤로 단추·아이폰 쓸어 넘기기)를 앱 안 「뒤로」로 잇기 (2026-12-10) ──
+   전에는 문제·목록 안쪽 화면에서 폰의 뒤로를 누르면 앱이 통째로 닫히고 허브(또는 이전 사이트)로 나갔다.
+   화면 한 층이 열릴 때마다 history 에 한 칸을 넣고, 뒤로를 누르면 그 층의 닫기(앱 안 「뒤로」와 같은 일)를 부른다.
+   앱 안 단추로 닫으면 넣어 둔 칸을 되감아 history 를 맞춘다. 맨 바깥 화면에서 뒤로는 원래대로 앱을 나간다. */
+const BackNav = (() => {
+  const stack = []; let ignore = 0, pend = 0;
+  try { if (history.state && history.state.__bk) history.replaceState(null, ''); } catch (e) {}
+  window.addEventListener('popstate', () => {
+    if (ignore > 0) { ignore--; return; }
+    const top = stack.pop();
+    if (top) { top.popped = true; top.fn(); }
+  });
+  const flush = () => { const n = pend; pend = 0; if (n > 0) { ignore++; history.go(-n); } };
+  return {
+    push(fn) {
+      const e = { fn, popped: false }; stack.push(e);
+      try { history.pushState({ __bk: stack.length }, ''); } catch (er) {}
+      return () => {
+        const i = stack.indexOf(e); if (i < 0) return;
+        stack.splice(i, 1);
+        if (!e.popped) { if (!pend) setTimeout(flush, 0); pend++; }
+      };
+    }
+  };
+})();
+// active 인 동안 history 한 칸을 차지하고, 폰의 뒤로가 눌리면 onBack 을 부른다. 바깥 층부터 차례로 부를 것.
+function useBack(active, onBack) {
+  const r = useRef(onBack); r.current = onBack;
+  useEffect(() => { if (!active) return; return BackNav.push(() => r.current()); }, [!!active]);
+}
 
 const SUBJECTS = ["공법","민사법","형사법"];
 // 다른 앱(암기장 기출 연결 등)에서 특정 회차로 바로 여는 링크 — ?exam=민사법_변시_13회_기록
@@ -372,6 +402,7 @@ function List({subject, onOpen}){
   // 과목 폴더의 refs.json 에 있고, 없으면 칸 자체가 안 보인다.
   const [refs,setRefs] = useState([]);
   const [ref,setRef] = useState(null);
+  useBack(!!ref, ()=>{ setRef(null); window.scrollTo(0,0); });   // 폰 뒤로로 참고자료 닫기
 
   useEffect(()=>{
     let live = true;
@@ -846,7 +877,10 @@ function App(){
     setExam(null);
     // 뒤로 간 뒤 새로고침하면 다시 그 회차가 열리지 않게 주소의 ?exam= 을 지운다
     if(location.search) history.replaceState(null, '', location.pathname + location.hash);
+    // 폰 뒤로용으로 넣어 둔 칸을 되감은 뒤에도 한 번 더 지운다(되감기는 비동기라 앞 칸 주소에 ?exam= 이 남는다)
+    setTimeout(()=>{ if(location.search) history.replaceState(history.state, '', location.pathname + location.hash); }, 120);
   };
+  useBack(!!exam, back);   // 폰 뒤로: 회차 풀이 → 목록. 앱 안 「← 목록」과 같은 길.
   const [theme,setTheme] = useState(
     ()=>document.documentElement.getAttribute('data-theme'));
 
