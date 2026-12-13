@@ -155,6 +155,15 @@ textarea:focus{outline:none;border-color:var(--gold)}
   .solve{grid-template-columns:1fr}
   .col{max-height:none;overflow:visible}
 }
+.banner{background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:9px 12px;font-size:13px;color:var(--tx2)}
+/* 답안 분량 막대(LenMeter) */
+.lenm{flex:1;min-width:0}
+.lenm-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lenm-top b{color:var(--tx)}
+.lenm-set{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3);white-space:nowrap}
+.lenm-set button{width:26px;height:26px;border-radius:8px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);font:inherit;font-size:14px;line-height:1;cursor:pointer;padding:0}
+.lenm-bar{height:5px;border-radius:3px;background:var(--bd2);margin-top:6px;overflow:hidden}
+.lenm-bar i{display:block;height:100%;background:var(--gold);border-radius:3px}
 </style>
 </head>
 <body>
@@ -188,6 +197,34 @@ const BackNav = (() => {
   };
 })();
 // active 인 동안 history 한 칸을 차지하고, 폰의 뒤로가 눌리면 onBack 을 부른다. 바깥 층부터 차례로 부를 것.
+// ── 답안 분량 ── 글자 수와 내 목표(1점당 글자 수 × 배점) 대비 막대. 시간을 쟀으면 분당 글자 수도 보인다.
+//    목표는 사람마다 달라 − + 로 고치고 기기에 기억한다(사례형·기록형이 같은 값을 쓴다).
+const LEN_KEY = 'law_len_cpp';
+function LenMeter({text, pts, sec}){
+  const [cpp,setCpp] = useState(()=>{ try{ const v=+localStorage.getItem(LEN_KEY); return v>=5&&v<=80?v:25; }catch(e){ return 25; } });
+  const put = v => { v=Math.max(5,Math.min(80,v)); setCpp(v); try{ localStorage.setItem(LEN_KEY,String(v)); }catch(e){} };
+  const n = (text||"").trim().length, goal = Math.round((pts||100)*cpp), pct = goal ? Math.round(n/goal*100) : 0;
+  return (
+    <div className="lenm">
+      <div className="lenm-top">
+        <span className="muted"><b>{n.toLocaleString('ko-KR')}</b>자 · 목표 {goal.toLocaleString('ko-KR')}자의 {pct}%{sec>=60 && n>0 ? ` · 분당 ${Math.round(n/(sec/60))}자` : ''}</span>
+        <span className="lenm-set" title="내 목표 분량 — 배점 1점에 몇 글자를 쓸지">
+          <button type="button" onClick={()=>put(cpp-5)} aria-label="목표 분량 줄이기">−</button>
+          <span>1점당 {cpp}자</span>
+          <button type="button" onClick={()=>put(cpp+5)} aria-label="목표 분량 늘리기">+</button>
+        </span>
+      </div>
+      <div className="lenm-bar"><i style={{width:Math.min(100,pct)+'%'}}/></div>
+    </div>);
+}
+
+// 기록형 시험 시간 — 민사법 175점 180분, 형사법·공법 100점 120분. 회차 배점에 맞춰 줄이거나 늘린다.
+const REC_TIME = { '민사법':[175,180], '형사법':[100,120], '공법':[100,120] };
+function recLimit(subject, tasks){
+  const [full,min] = REC_TIME[subject] || [100,120];
+  const pts = (tasks||[]).reduce((s,t)=>s+(t.points>0?t.points:0),0) || full;
+  return Math.round(pts*min*60/full);
+}
 function useBack(active, onBack) {
   const r = useRef(onBack); r.current = onBack;
   useEffect(() => { if (!active) return; return BackNav.push(() => r.current()); }, [!!active]);
@@ -556,6 +593,7 @@ function Solve({subject, exam, onBack}){
   const [tab,setTab] = useState(0);          // 과제 index
   const [answers,setAnswers] = useState({});
   const [elapsed,setElapsed] = useState(0);
+  const [timed,setTimed] = useState(false);  // 시험 시간을 걸었는가(위 「⏱ 시험 시간 재기」)
   const [pane,setPane] = useState("record"); // record | rubric
   const [saved,setSaved] = useState(false);
   const [grades,setGrades] = useState({});   // 서면 키별 채점 상태
@@ -571,6 +609,8 @@ function Solve({subject, exam, onBack}){
     const i=(d.tasks||[]).findIndex(t=>t.no===INCOMING_TASK); if(i>0) setTab(i); },[d]);
   const cur = tasks[Math.min(tab,tasks.length-1)];
   const key = `t${cur.no}`;
+  const limit = recLimit(subject, tasks), left = limit - elapsed, over = timed && left<=0;
+  const hmmss = s => { s=Math.max(0,s); const h=Math.floor(s/3600); return (h?h+":":"")+mmss(s%3600); };
 
   // 채점 근거가 부실한 회차를 **채점 전에** 알린다. 예전에는 다 돌린 뒤 결과 첫 줄에서야
   // "근거 없이 평가했다"는 걸 알 수 있었다. 판정은 Worker(buildRecordPrompt)와 같은 기준이다.
@@ -744,8 +784,14 @@ function Solve({subject, exam, onBack}){
       <div className="row" style={{justifyContent:'space-between',marginBottom:11}}>
         <button className="btn" onClick={onBack}>← 목록</button>
         <div className="row">
-          <span className="muted">경과 {mmss(elapsed)}</span>
+          {timed
+            ? <span className={"tag"+(left<=300?" warn":"")}>{over ? "시험 시간 종료" : "남은 시간 "+hmmss(left)}</span>
+            : <span className="muted">경과 {hmmss(elapsed)}</span>}
           <span className="muted">· 작성 {written}/{tasks.length}</span>
+          {/* 실전처럼 — 회차 전체에 시험 시간을 건다(민사 175점 180분, 형사·공법 100점 120분). 끄면 경과 시간만 잰다 */}
+          {timed
+            ? <button className="btn" style={{padding:'4px 10px',fontSize:12.5}} onClick={()=>setTimed(false)}>시간 제한 끄기</button>
+            : <button className="btn" style={{padding:'4px 10px',fontSize:12.5}} onClick={()=>{ setTimed(true); setElapsed(0); }}>⏱ 시험 시간 재기 ({Math.round(limit/60)}분)</button>}
           {saved && <span className="tag ok">기록됨</span>}
         </div>
       </div>
@@ -800,10 +846,13 @@ function Solve({subject, exam, onBack}){
               </div>}
             <div className="row" style={{justifyContent:'space-between',marginBottom:8}}>
               <strong>{cur.title}{cur.points?` · ${cur.points}점`:""}</strong>
-              <span className="muted">{(answers[key]||"").trim().length}자</span>
             </div>
+            {timed && over && <div className="banner" style={{marginBottom:8}}>시험 시간이 끝났습니다. 지금까지 쓴 서면을 제출하십시오.</div>}
             <textarea value={answers[key]||""} placeholder="여기에 서면을 작성하세요."
               onChange={e=>setAnswer(key, e.target.value)} />
+            <div className="row" style={{marginTop:9}}>
+              <LenMeter text={answers[key]} pts={cur.points||100} sec={elapsed}/>
+            </div>
             <div className="row act-grid" style={{marginTop:9}}>
               <button className="btn pri" onClick={submit} disabled={!written}>
                 제출 · 기록 ({written}/{tasks.length})</button>
