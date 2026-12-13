@@ -14,7 +14,7 @@
  */
 'use strict';
 
-const VERSION = 'rp-v31';   // v31: 「⏱ 시험 시간 재기」(민사 175점 180분·형사·공법 100점 120분, 회차 배점에 맞춤)와 답안 분량 막대 · v30: 기록 원문 번호 뒤 띄어쓰기(「가.첨부된」→「가. 첨부된」 2,152곳), 긴 기록에 「↑ 맨 위로」 · v29: 폰 뒤로가기(브라우저·안드로이드 뒤로 단추·아이폰 쓸어 넘기기)를 앱 안 뒤로와 같게 · v28: 폰 의견 단추 작은 동그라미(feedback.js?v=4) · v27: 로그인 창 원래 색(auth.js?v=4) · v26: 회차 목록 순서(변시 최근 회부터·모의 최근 해부터), 서면 아래 단추 같은 폭 · v25: 홈 화면 이름을 앱 이름으로·자체 매니페스트 · v24: 아이콘 바깥 띠 없앰·그림 키우고 진하게 · v23: 자체 홈 화면 아이콘(저울 문서) · v22: 아이디·비밀번호 로그인(/auth.js) — 기록은 로그인한 사람만 읽고 쓴다 · v21: 아이디로 기기 잇기 · v2: 본문 꾸밈·형광펜(core/richdoc.js)
+const VERSION = 'rp-v32';   // v32: 화면 설정(「가」 단추 — 글자 크기·화면·과목별 자료 미리 받기), React(CDN)·허브 공용 스크립트 간직, 미리 받은 자료로 오프라인에서 열림 · v31: 「⏱ 시험 시간 재기」(민사 175점 180분·형사·공법 100점 120분, 회차 배점에 맞춤)와 답안 분량 막대 · v30: 기록 원문 번호 뒤 띄어쓰기(「가.첨부된」→「가. 첨부된」 2,152곳), 긴 기록에 「↑ 맨 위로」 · v29: 폰 뒤로가기(브라우저·안드로이드 뒤로 단추·아이폰 쓸어 넘기기)를 앱 안 뒤로와 같게 · v28: 폰 의견 단추 작은 동그라미(feedback.js?v=4) · v27: 로그인 창 원래 색(auth.js?v=4) · v26: 회차 목록 순서(변시 최근 회부터·모의 최근 해부터), 서면 아래 단추 같은 폭 · v25: 홈 화면 이름을 앱 이름으로·자체 매니페스트 · v24: 아이콘 바깥 띠 없앰·그림 키우고 진하게 · v23: 자체 홈 화면 아이콘(저울 문서) · v22: 아이디·비밀번호 로그인(/auth.js) — 기록은 로그인한 사람만 읽고 쓴다 · v21: 아이디로 기기 잇기 · v2: 본문 꾸밈·형광펜(core/richdoc.js)
 const SHELL = `record-shell-${VERSION}`;
 const DATA = `record-data-${VERSION}`;
 const KEEP = new Set([SHELL, DATA]);
@@ -80,13 +80,26 @@ self.addEventListener('fetch', (e) => {
 
   let url;
   try { url = new URL(req.url); } catch (_) { return; }
+  // React(CDN)는 CORS 로 받아 간직한다 — 태그가 그냥 받으면 속을 못 보는 응답이라 캐시에 못 넣어 오프라인에서 앱이 안 떴다
+  if (/^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com)\//.test(req.url)) {
+    e.respondWith(caches.match(req.url).then((hit) => hit || fetch(req.url, { mode: 'cors', credentials: 'omit' }).then((res) => {
+      if (res.ok) { const cl = res.clone(); caches.open(SHELL).then((c) => c.put(req.url, cl)); }
+      return res;
+    }).catch(() => fetch(req))));
+    return;
+  }
   if (url.origin !== self.location.origin) return;   // 채점 Worker 호출 등은 그대로 통과
 
   const p = url.pathname;
-  if (!p.startsWith(BASE)) return;
+  if (!p.startsWith(BASE)) {
+    // 다섯 앱이 함께 쓰는 허브 쪽 스크립트 — 오프라인에서도 로그인 확인·화면 설정이 돌게 간직한다
+    if (/^\/(auth|prefs|feedback)\.js$/.test(p)) e.respondWith(networkFirst(req, SHELL));
+    return;
+  }
 
   if (p.includes('/data/') && p.endsWith('.json')) {
-    e.respondWith(cacheFirst(req, DATA));
+    // 인터넷이 없고 연 적도 없는 자료는 「자료 미리 받기」(/prefs.js)로 받아 둔 것을 내준다
+    e.respondWith(cacheFirst(req, DATA).catch(() => caches.match(req, { cacheName: 'law-offline-RECORD' }).then((r) => r || Response.error())));
     return;
   }
   e.respondWith(networkFirst(req, SHELL, req.mode === 'navigate' ? BASE + 'index.html' : null));
