@@ -1,0 +1,1 @@
+{"jobs":[{"files":["data/**/*.json"],"skip":["^data/br_"],"rules":["punct","cite","dict","join"]}]}

@@ -1,0 +1,39 @@
+name: 글 자동 교정
+
+# main 에 자료가 들어오면 다섯 앱 공용 교정 규칙(tools/textlint — 선택형 저장소와 같은 파일)을 돌리고,
+# 고친 것이 있으면 main 에 곧바로 올린다. 오독 사전(dict.json)에 낱말을 더하면 다음 실행부터 적용된다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'data/**'
+      - 'tools/textlint/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: textlint-main
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 교정
+        run: python3 tools/textlint/textlint.py
+      - name: 올리기
+        run: |
+          if git diff --quiet; then echo "고칠 곳 없음"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "글 자동 교정(tools/textlint)"
+          git push origin HEAD:main
