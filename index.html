@@ -171,142 +171,159 @@ textarea:focus{outline:none;border-color:var(--gold)}
 /* 폰·좁은 화면: 오른쪽 아래에 늘 떠 있는 의견·「법」 단추(바닥에서 14~102px)가 맨 끝 줄(답안 아래 단추 등)을 덮어
    더 내려 비킬 수 없었다 — 끝 여백을 둔다(2026-12-18). 넓은 화면은 칸마다 따로 굴러서 여기 해당 없음 */
 @media(max-width:900px){ .wrap,.wrap.wide{padding-bottom:112px} }
+/* 폰 풀이 화면의 「기록 / 답안」 판 바꾸기 줄 — 맨 위에 붙는다. 머리 줄은 이때 붙박지 않는다(2026-12-18) */
+.mswitch{position:sticky;top:0;z-index:25;display:flex;gap:6px;padding:6px;margin:0 0 10px;
+  background:var(--sf);border:1px solid var(--bd);border-radius:12px}
+.mswitch button{flex:1 1 0;min-width:0;min-height:40px;border-radius:8px;border:1px solid var(--bd2);background:var(--sf2);
+  color:var(--tx2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.mswitch button.on{background:var(--gold);border-color:var(--gold);color:#fff}
+@media(max-width:900px){ body.solving .hd{position:static} }
+/* 답안 이력·진도 화면 */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid2>.card{margin-bottom:0}
+.grid2{margin-bottom:12px}
+@media(max-width:700px){ .grid2{grid-template-columns:1fr} }
+.bar{height:6px;background:var(--sf2);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--gold)}
+.kv{display:flex;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--bd2)}
+.kv b{color:var(--tx2);font-weight:500;min-width:74px}
+@media (pointer:coarse){ .tab{min-height:44px;display:flex;align-items:center} }
 </style>
 </head>
 <body>
 <div id="root"><div class="empty">불러오는 중…</div></div>
 
 <script>
-const {
-  useState,
-  useEffect,
-  useRef
-} = React;
+const { useState, useEffect, useRef } = React;
 /* ── 폰 「뒤로」(브라우저·안드로이드 뒤로 단추·아이폰 쓸어 넘기기)를 앱 안 「뒤로」로 잇기 (2026-12-10) ──
    전에는 문제·목록 안쪽 화면에서 폰의 뒤로를 누르면 앱이 통째로 닫히고 허브(또는 이전 사이트)로 나갔다.
    화면 한 층이 열릴 때마다 history 에 한 칸을 넣고, 뒤로를 누르면 그 층의 닫기(앱 안 「뒤로」와 같은 일)를 부른다.
    앱 안 단추로 닫으면 넣어 둔 칸을 되감아 history 를 맞춘다. 맨 바깥 화면에서 뒤로는 원래대로 앱을 나간다. */
 const BackNav = (() => {
-  const stack = [];
-  let ignore = 0,
-    pend = 0;
-  try {
-    if (history.state && history.state.__bk) history.replaceState(null, '');
-  } catch (e) {}
-  window.addEventListener('popstate', () => {
-    if (ignore > 0) {
-      ignore--;
-      return;
+    const stack = [];
+    let ignore = 0, pend = 0;
+    try {
+        if (history.state && history.state.__bk)
+            history.replaceState(null, '');
     }
-    const top = stack.pop();
-    if (top) {
-      top.popped = true;
-      top.fn();
-    }
-  });
-  const flush = () => {
-    const n = pend;
-    pend = 0;
-    if (n > 0) {
-      ignore++;
-      history.go(-n);
-    }
-  };
-  return {
-    push(fn) {
-      const e = {
-        fn,
-        popped: false
-      };
-      stack.push(e);
-      try {
-        history.pushState({
-          __bk: stack.length
-        }, '');
-      } catch (er) {}
-      return () => {
-        const i = stack.indexOf(e);
-        if (i < 0) return;
-        stack.splice(i, 1);
-        if (!e.popped) {
-          if (!pend) setTimeout(flush, 0);
-          pend++;
+    catch (e) { }
+    window.addEventListener('popstate', () => {
+        if (ignore > 0) {
+            ignore--;
+            return;
         }
-      };
-    }
-  };
+        const top = stack.pop();
+        if (top) {
+            top.popped = true;
+            top.fn();
+        }
+    });
+    const flush = () => { const n = pend; pend = 0; if (n > 0) {
+        ignore++;
+        history.go(-n);
+    } };
+    return {
+        push(fn) {
+            const e = { fn, popped: false };
+            stack.push(e);
+            try {
+                history.pushState({ __bk: stack.length }, '');
+            }
+            catch (er) { }
+            return () => {
+                const i = stack.indexOf(e);
+                if (i < 0)
+                    return;
+                stack.splice(i, 1);
+                if (!e.popped) {
+                    if (!pend)
+                        setTimeout(flush, 0);
+                    pend++;
+                }
+            };
+        }
+    };
 })();
 // active 인 동안 history 한 칸을 차지하고, 폰의 뒤로가 눌리면 onBack 을 부른다. 바깥 층부터 차례로 부를 것.
 // ── 답안 분량 ── 글자 수와 내 목표(1점당 글자 수 × 배점) 대비 막대. 시간을 쟀으면 분당 글자 수도 보인다.
 //    목표는 사람마다 달라 − + 로 고치고 기기에 기억한다(사례형·기록형이 같은 값을 쓴다).
 const LEN_KEY = 'law_len_cpp';
-function LenMeter({
-  text,
-  pts,
-  sec
-}) {
-  const [cpp, setCpp] = useState(() => {
-    try {
-      const v = +localStorage.getItem(LEN_KEY);
-      return v >= 5 && v <= 80 ? v : 25;
-    } catch (e) {
-      return 25;
+function LenMeter({ text, pts, sec }) {
+    const [cpp, setCpp] = useState(() => { try {
+        const v = +localStorage.getItem(LEN_KEY);
+        return v >= 5 && v <= 80 ? v : 25;
     }
-  });
-  const put = v => {
-    v = Math.max(5, Math.min(80, v));
-    setCpp(v);
-    try {
-      localStorage.setItem(LEN_KEY, String(v));
-    } catch (e) {}
-  };
-  const n = (text || "").trim().length,
-    goal = Math.round((pts || 100) * cpp),
-    pct = goal ? Math.round(n / goal * 100) : 0;
-  return /*#__PURE__*/React.createElement("div", {
-    className: "lenm"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "lenm-top"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, /*#__PURE__*/React.createElement("b", null, n.toLocaleString('ko-KR')), "자 · 목표 ", goal.toLocaleString('ko-KR'), "자의 ", pct, "%", sec >= 60 && n > 0 ? ` · 분당 ${Math.round(n / (sec / 60))}자` : ''), /*#__PURE__*/React.createElement("span", {
-    className: "lenm-set",
-    title: "내 목표 분량 — 배점 1점에 몇 글자를 쓸지"
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => put(cpp - 5),
-    "aria-label": "목표 분량 줄이기"
-  }, "−"), /*#__PURE__*/React.createElement("span", null, "1점당 ", cpp, "자"), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => put(cpp + 5),
-    "aria-label": "목표 분량 늘리기"
-  }, "+"))), /*#__PURE__*/React.createElement("div", {
-    className: "lenm-bar"
-  }, /*#__PURE__*/React.createElement("i", {
-    style: {
-      width: Math.min(100, pct) + '%'
+    catch (e) {
+        return 25;
+    } });
+    const put = v => { v = Math.max(5, Math.min(80, v)); setCpp(v); try {
+        localStorage.setItem(LEN_KEY, String(v));
     }
-  })));
+    catch (e) { } };
+    const n = (text || "").trim().length, goal = Math.round((pts || 100) * cpp), pct = goal ? Math.round(n / goal * 100) : 0;
+    return (React.createElement("div", { className: "lenm" },
+        React.createElement("div", { className: "lenm-top" },
+            React.createElement("span", { className: "muted" },
+                React.createElement("b", null, n.toLocaleString('ko-KR')),
+                "\uC790 \u00B7 \uBAA9\uD45C ",
+                goal.toLocaleString('ko-KR'),
+                "\uC790\uC758 ",
+                pct,
+                "%",
+                sec >= 60 && n > 0 ? ` · 분당 ${Math.round(n / (sec / 60))}자` : ''),
+            React.createElement("span", { className: "lenm-set", title: "\uB0B4 \uBAA9\uD45C \uBD84\uB7C9 \u2014 \uBC30\uC810 1\uC810\uC5D0 \uBA87 \uAE00\uC790\uB97C \uC4F8\uC9C0" },
+                React.createElement("button", { type: "button", onClick: () => put(cpp - 5), "aria-label": "\uBAA9\uD45C \uBD84\uB7C9 \uC904\uC774\uAE30" }, "\u2212"),
+                React.createElement("span", null,
+                    "1\uC810\uB2F9 ",
+                    cpp,
+                    "\uC790"),
+                React.createElement("button", { type: "button", onClick: () => put(cpp + 5), "aria-label": "\uBAA9\uD45C \uBD84\uB7C9 \uB298\uB9AC\uAE30" }, "+"))),
+        React.createElement("div", { className: "lenm-bar" },
+            React.createElement("i", { style: { width: Math.min(100, pct) + '%' } }))));
 }
-
 // 기록형 시험 시간 — 민사법 175점 180분, 형사법·공법 100점 120분. 회차 배점에 맞춰 줄이거나 늘린다.
-const REC_TIME = {
-  '민사법': [175, 180],
-  '형사법': [100, 120],
-  '공법': [100, 120]
-};
+const REC_TIME = { '민사법': [175, 180], '형사법': [100, 120], '공법': [100, 120] };
 function recLimit(subject, tasks) {
-  const [full, min] = REC_TIME[subject] || [100, 120];
-  const pts = (tasks || []).reduce((s, t) => s + (t.points > 0 ? t.points : 0), 0) || full;
-  return Math.round(pts * min * 60 / full);
+    const [full, min] = REC_TIME[subject] || [100, 120];
+    const pts = (tasks || []).reduce((s, t) => s + (t.points > 0 ? t.points : 0), 0) || full;
+    return Math.round(pts * min * 60 / full);
 }
 function useBack(active, onBack) {
-  const r = useRef(onBack);
-  r.current = onBack;
-  useEffect(() => {
-    if (!active) return;
-    return BackNav.push(() => r.current());
-  }, [!!active]);
+    const r = useRef(onBack);
+    r.current = onBack;
+    useEffect(() => { if (!active)
+        return; return BackNav.push(() => r.current()); }, [!!active]);
+}
+// 폰·좁은 화면(≤900px)인가 — 이 폭에서는 기록과 답안을 한 칸씩 바꿔 가며 본다
+const NARROW_Q = '(max-width:900px)';
+function useNarrow() {
+    const [n, setN] = useState(() => window.matchMedia ? window.matchMedia(NARROW_Q).matches : false);
+    useEffect(() => {
+        if (!window.matchMedia)
+            return;
+        const m = window.matchMedia(NARROW_Q);
+        const h = () => setN(m.matches);
+        h();
+        m.addEventListener ? m.addEventListener('change', h) : m.addListener(h);
+        return () => { m.removeEventListener ? m.removeEventListener('change', h) : m.removeListener(h); };
+    }, []);
+    return n;
+}
+// 목록의 쟁점 태그 — 풀기 전에 답(쟁점)이 보이지 않게 기본은 숨긴다. 켜 두면 이 기기에서 계속 보인다(2026-12-18)
+const SHOW_ISSUES_KEY = 'rp_show_issues';
+function useShowIssues() {
+    const [v, setV] = useState(() => { try {
+        return localStorage.getItem(SHOW_ISSUES_KEY) === '1';
+    }
+    catch (e) {
+        return false;
+    } });
+    const set = on => { setV(on); try {
+        localStorage.setItem(SHOW_ISSUES_KEY, on ? '1' : '0');
+    }
+    catch (e) { } };
+    return [v, set];
 }
 const SUBJECTS = ["공법", "민사법", "형사법"];
 // 다른 앱(암기장 기출 연결 등)에서 특정 회차로 바로 여는 링크 — ?exam=민사법_변시_13회_기록
@@ -316,94 +333,72 @@ const INCOMING_SUBJECT = INCOMING_EXAM && SUBJECTS.includes(INCOMING_EXAM.split(
 // 허브 주간 세트에서 넘어올 때 — ?task=서면 번호(그 서면 탭으로 연다) · ?set=주 이름(점수판에 그 주의 점수로 남는다)
 const INCOMING_TASK = Number(new URLSearchParams(location.search).get("task")) || null;
 const INCOMING_SET = new URLSearchParams(location.search).get("set");
-
 /* ── 네 앱 주고받기 — 사례형(CASE_Practice)과 같은 규칙 ─────────────────
    네 앱과 허브가 같은 주소 아래라 localStorage 를 같이 본다.
      lawmj_scores_v1 → 허브 점수판. AI 채점 점수(k:'record').
      lawmj_inbox_v1  → 암기장. 첨삭의 「놓친 것」에 적힌 쟁점을 「암기장의 이 줄」이라고 보낸다(암기장이 열릴 때 「모름」으로 찍는다).
    쟁점이 암기장의 어느 줄인지는 data/br_issues.json 이 안다(Core_Notes/tools/build_bridge.js 가 만든다). */
-const INBOX_KEY = 'lawmj_inbox_v1',
-  SCORES_KEY = 'lawmj_scores_v1';
+const INBOX_KEY = 'lawmj_inbox_v1', SCORES_KEY = 'lawmj_scores_v1';
 const nrm = s => (s || '').replace(/[^가-힣A-Za-z0-9]/g, '');
-const bigr = s => {
-  const n = nrm(s),
-    g = new Set();
-  for (let i = 0; i < n.length - 1; i++) g.add(n.slice(i, i + 2));
-  return g;
-};
+const bigr = s => { const n = nrm(s), g = new Set(); for (let i = 0; i < n.length - 1; i++)
+    g.add(n.slice(i, i + 2)); return g; };
 const issueNames = is => {
-  const a = [is.label].concat(is.aliases || []);
-  return [...new Set(a.concat(a.map(n => n.replace(/\(.*?\)/g, ''))).map(nrm).filter(n => n.length >= 2))];
+    const a = [is.label].concat(is.aliases || []);
+    return [...new Set(a.concat(a.map(n => n.replace(/\(.*?\)/g, ''))).map(nrm).filter(n => n.length >= 2))];
 };
 // 「놓친 것」 한 줄(이름 + 모범 문장)에 그 쟁점이 들어 있는가 — 이름이 통째로 있거나, 다섯 글자 넘는 이름의 글자쌍이 75% 넘게 겹치면 그렇다고 본다.
 // (기록형은 문항별로 좁힐 수 없어 회차의 쟁점 전부가 후보다 — 짧은 이름을 느슨하게 보면 「등기부취득시효」 줄에 「선의취득」이 딸려 온다)
 // 모델은 쟁점 표의 이름이 아니라 풀어 쓴 말로 적으므로 줄 전체를 보고, 후보는 이 회차의 쟁점으로만 좁힌다.
 const lineHasIssue = (is, line) => {
-  const w = nrm(line),
-    lg = bigr(line);
-  return issueNames(is).some(n => {
-    if (w.includes(n)) return true;
-    const ng = bigr(n);
-    if (ng.size < 4) return false;
-    let c = 0;
-    ng.forEach(x => {
-      if (lg.has(x)) c++;
+    const w = nrm(line), lg = bigr(line);
+    return issueNames(is).some(n => {
+        if (w.includes(n))
+            return true;
+        const ng = bigr(n);
+        if (ng.size < 4)
+            return false;
+        let c = 0;
+        ng.forEach(x => { if (lg.has(x))
+            c++; });
+        return c / ng.size >= 0.75;
     });
-    return c / ng.size >= 0.75;
-  });
 };
 let BR_ISSUES = null;
 const loadBrIssues = () => BR_ISSUES || (BR_ISSUES = fetch('data/br_issues.json').then(r => r.ok ? r.json() : {}).catch(() => ({})));
 const ISSUE_MAPS = {};
-const loadIssueMap = subject => ISSUE_MAPS[subject] || (ISSUE_MAPS[subject] = fetch(`data/issues_${encodeURIComponent(subject)}.json`).then(r => r.ok ? r.json() : {}).then(j => {
-  const m = {};
-  (j.issues || []).forEach(i => {
-    m[i.id] = i;
-  });
-  return m;
-}).catch(() => ({})));
+const loadIssueMap = subject => ISSUE_MAPS[subject] || (ISSUE_MAPS[subject] =
+    fetch(`data/issues_${encodeURIComponent(subject)}.json`).then(r => r.ok ? r.json() : {}).then(j => { const m = {}; (j.issues || []).forEach(i => { m[i.id] = i; }); return m; }).catch(() => ({})));
 // 놓친 쟁점을 암기장의 그 줄로 보낸다. 보낸 줄 수를 돌려준다(줄을 못 찾으면 0).
 async function sendMissed(examId, ids) {
-  const br = await loadBrIssues(),
-    subs = br.subs || [],
-    rows = [];
-  ids.forEach(id => {
-    const v = (br[examId] || {})[id] || (br['*'] || {})[id];
-    if (!v) return;
-    v.split(';').forEach(r => {
-      const p = r.split('|');
-      if (subs[+p[0]]) rows.push({
-        s: subs[+p[0]],
-        u: p[1],
-        b: p[2],
-        f: '기록형',
-        t: Date.now()
-      });
+    const br = await loadBrIssues(), subs = br.subs || [], rows = [];
+    ids.forEach(id => {
+        const v = (br[examId] || {})[id] || (br['*'] || {})[id];
+        if (!v)
+            return;
+        v.split(';').forEach(r => { const p = r.split('|'); if (subs[+p[0]])
+            rows.push({ s: subs[+p[0]], u: p[1], b: p[2], f: '기록형', t: Date.now() }); });
     });
-  });
-  if (!rows.length) return 0;
-  try {
-    const a = JSON.parse(localStorage.getItem(INBOX_KEY) || '[]') || [];
-    rows.forEach(x => {
-      if (!a.some(y => y.b === x.b)) a.push(x);
-    });
-    localStorage.setItem(INBOX_KEY, JSON.stringify(a.slice(-400)));
-    return rows.length;
-  } catch {
-    return 0;
-  }
+    if (!rows.length)
+        return 0;
+    try {
+        const a = JSON.parse(localStorage.getItem(INBOX_KEY) || '[]') || [];
+        rows.forEach(x => { if (!a.some(y => y.b === x.b))
+            a.push(x); });
+        localStorage.setItem(INBOX_KEY, JSON.stringify(a.slice(-400)));
+        return rows.length;
+    }
+    catch {
+        return 0;
+    }
 }
 const pushScore = rec => {
-  try {
-    const a = JSON.parse(localStorage.getItem(SCORES_KEY) || '[]') || [];
-    a.push({
-      t: Date.now(),
-      ...rec
-    });
-    localStorage.setItem(SCORES_KEY, JSON.stringify(a.slice(-300)));
-  } catch {}
+    try {
+        const a = JSON.parse(localStorage.getItem(SCORES_KEY) || '[]') || [];
+        a.push({ t: Date.now(), ...rec });
+        localStorage.setItem(SCORES_KEY, JSON.stringify(a.slice(-300)));
+    }
+    catch { }
 };
-
 // AI 채점 Worker — 사례형과 같은 워커를 쓴다(시험 ID 꼬리 _기록 으로 갈린다).
 // 비워 두면 채점 버튼만 숨고 나머지는 그대로 돌아간다.
 // 채점 결과를 「선생님이 빨간 펜으로 첨삭한 종이」처럼 보이게 하는 뷰.
@@ -415,1091 +410,972 @@ const pushScore = rec => {
 //
 // 해석하는 것: ## 제목 / 표 / 인용(>) / **굵게** / ~~취소선~~ / [사유] 꼬리표 / 목록
 // 첨삭 절의 세 줄 묶음(인용 → 고칠 말 → [사유])은 한 장의 「첨삭 카드」로 묶는다.
-
 function esc(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
-
 // 줄 안쪽 서식. 취소선은 지운 글자, 굵게는 고쳐 쓸 말로 쓴다.
 function inline(s) {
-  let t = esc(s);
-  t = t.replace(/~~(.+?)~~/g, '<span class="gv-del">$1</span>');
-  t = t.replace(/\*\*(.+?)\*\*/g, '<strong class="gv-fix">$1</strong>');
-  t = t.replace(/「(.+?)」/g, '<span class="gv-quote">「$1」</span>');
-  return t;
+    let t = esc(s);
+    t = t.replace(/~~(.+?)~~/g, '<span class="gv-del">$1</span>');
+    t = t.replace(/\*\*(.+?)\*\*/g, '<strong class="gv-fix">$1</strong>');
+    t = t.replace(/「(.+?)」/g, '<span class="gv-quote">「$1」</span>');
+    return t;
 }
-
 // [사유] 꼬리표 — 종류에 따라 색을 달리해 한눈에 구분되게 한다.
 const REASON_CLASS = {
-  '판례 근거 부족': 'warn',
-  '판례 오기': 'bad',
-  '조문 오기': 'bad',
-  '정확성 부족': 'warn',
-  '포섭 누락': 'warn',
-  '논리 비약': 'warn',
-  '결론 오류': 'bad',
-  '불필요': 'mute',
-  '좋음': 'good',
-  '누락': 'warn'
+    '판례 근거 부족': 'warn', '판례 오기': 'bad', '조문 오기': 'bad',
+    '정확성 부족': 'warn', '포섭 누락': 'warn', '논리 비약': 'warn',
+    '결론 오류': 'bad', '불필요': 'mute', '좋음': 'good', '누락': 'warn',
 };
 function renderGrade(md) {
-  const out = [];
-  // 점수 마커는 앱이 배지로 쓰는 내부 표기다 — 본문에는 남기지 않는다.
-  //   (스트리밍 중에는 조각으로 오므로 미완성 형태도 함께 지운다)
-  const lines = String(md || '').replace(/\[\[SCORE:[^\]]*\]{0,2}/g, '').split('\n');
-  let table = null; // 표를 모으는 중인지
-  let card = null; // 첨삭 카드를 모으는 중인지
-
-  const flushTable = () => {
-    if (!table) return;
-    const [head, ...body] = table;
-    out.push('<table class="gv-t"><thead><tr>' + head.map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>' + body.map(r => '<tr>' + r.map(c => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table>');
-    table = null;
-  };
-  const flushCard = () => {
-    if (!card) return;
-    out.push(`<div class="gv-card">${card.join('')}</div>`);
-    card = null;
-  };
-  for (const raw of lines) {
-    const t = raw.trim();
-
-    // 표
-    if (t.startsWith('|') && t.endsWith('|')) {
-      const cells = t.slice(1, -1).split('|').map(c => c.trim());
-      if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue; // 구분줄
-      (table = table || []).push(cells);
-      continue;
+    const out = [];
+    // 점수 마커는 앱이 배지로 쓰는 내부 표기다 — 본문에는 남기지 않는다.
+    //   (스트리밍 중에는 조각으로 오므로 미완성 형태도 함께 지운다)
+    const lines = String(md || '').replace(/\[\[SCORE:[^\]]*\]{0,2}/g, '').split('\n');
+    let table = null; // 표를 모으는 중인지
+    let card = null; // 첨삭 카드를 모으는 중인지
+    const flushTable = () => {
+        if (!table)
+            return;
+        const [head, ...body] = table;
+        out.push('<table class="gv-t"><thead><tr>' +
+            head.map((c) => `<th>${inline(c)}</th>`).join('') +
+            '</tr></thead><tbody>' +
+            body.map((r) => '<tr>' + r.map((c) => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') +
+            '</tbody></table>');
+        table = null;
+    };
+    const flushCard = () => {
+        if (!card)
+            return;
+        out.push(`<div class="gv-card">${card.join('')}</div>`);
+        card = null;
+    };
+    for (const raw of lines) {
+        const t = raw.trim();
+        // 표
+        if (t.startsWith('|') && t.endsWith('|')) {
+            const cells = t.slice(1, -1).split('|').map((c) => c.trim());
+            if (cells.every((c) => /^:?-{2,}:?$/.test(c)))
+                continue; // 구분줄
+            (table = table || []).push(cells);
+            continue;
+        }
+        flushTable();
+        if (!t) {
+            flushCard();
+            continue;
+        }
+        // 제목
+        const h = t.match(/^(#{2,4})\s+(.+)$/);
+        if (h) {
+            flushCard();
+            const lv = h[1].length;
+            out.push(`<div class="gv-h gv-h${lv}">${inline(h[2])}</div>`);
+            continue;
+        }
+        // [사유] 꼬리표 — 첨삭 카드의 마지막 줄
+        const r = t.match(/^>?\s*\[([^\]]+)\]\s*(.*)$/);
+        if (r) {
+            let name = r[1].trim(), rest = r[2];
+            // 모델이 형식을 어겨 「[사유] 결론 오류 — …」로 쓰는 일이 있다.
+            // 그대로 찍으면 「사유」라는 쓸모없는 딱지가 붙으므로 뒤에서 실제 사유를 끄집어낸다.
+            if (name === '사유') {
+                const m2 = rest.match(/^\s*([^—\-:]{2,12})\s*[—\-:]\s*(.*)$/);
+                if (m2 && REASON_CLASS[m2[1].trim()]) {
+                    name = m2[1].trim();
+                    rest = m2[2];
+                }
+                else {
+                    const k = Object.keys(REASON_CLASS).find((x) => rest.startsWith(x));
+                    if (k) {
+                        name = k;
+                        rest = rest.slice(k.length).replace(/^\s*[—\-:]\s*/, '');
+                    }
+                }
+            }
+            // 꼬리표에는 감점이 붙는다 — "결론 오류 −3점", "좋음 감점 없음".
+            // 색은 사유로 정하므로 꼬리를 떼고 찾는다. 안 그러면 빨강이어야 할 배지가
+            // 전부 노랑이 된다. 점수 꼬리를 먼저 떼고, 그래도 없으면 접두어로 맞춘다
+            // (사유 이름끼리 서로의 접두어인 것은 없다).
+            const base = name.replace(/\s*[+\-−–—]?\s*\d+(?:\.\d+)?\s*점?\s*$/, '').trim()
+                || name;
+            const kind = REASON_CLASS[base] || REASON_CLASS[name]
+                || REASON_CLASS[Object.keys(REASON_CLASS).find((k) => name.startsWith(k))]
+                || 'warn';
+            (card = card || []).push(`<div class="gv-why gv-${kind}"><span class="gv-tag">${esc(name)}</span>` +
+                `<span>${inline(rest)}</span></div>`);
+            continue;
+        }
+        // 인용줄 — 학생 문장 또는 고쳐 쓸 말
+        if (t.startsWith('>')) {
+            const body = t.replace(/^>\s?/, '');
+            // 학생 문장은 「」로 시작한다. 화살표가 없어도 「」로 시작하지 않는 줄은
+            // 채점자가 쓴 고칠 말이다(누락 논점의 모범 문장, 덧붙일 문장).
+            // 예전엔 화살표만 봐서 이런 줄이 학생 문장과 똑같은 모양으로 찍혔다.
+            const isFix = /→/.test(body) || !/^「/.test(body.trim());
+            (card = card || []).push(`<div class="${isFix ? 'gv-fixline' : 'gv-said'}">${inline(body)}</div>`);
+            continue;
+        }
+        flushCard();
+        // 목록
+        const li = t.match(/^[-*]\s+(.+)$/) || t.match(/^(\d+\.\s+.+)$/);
+        if (li) {
+            out.push(`<div class="gv-li">${inline(li[1])}</div>`);
+            continue;
+        }
+        out.push(`<div class="gv-p">${inline(t)}</div>`);
     }
     flushTable();
-    if (!t) {
-      flushCard();
-      continue;
-    }
-
-    // 제목
-    const h = t.match(/^(#{2,4})\s+(.+)$/);
-    if (h) {
-      flushCard();
-      const lv = h[1].length;
-      out.push(`<div class="gv-h gv-h${lv}">${inline(h[2])}</div>`);
-      continue;
-    }
-
-    // [사유] 꼬리표 — 첨삭 카드의 마지막 줄
-    const r = t.match(/^>?\s*\[([^\]]+)\]\s*(.*)$/);
-    if (r) {
-      let name = r[1].trim(),
-        rest = r[2];
-      // 모델이 형식을 어겨 「[사유] 결론 오류 — …」로 쓰는 일이 있다.
-      // 그대로 찍으면 「사유」라는 쓸모없는 딱지가 붙으므로 뒤에서 실제 사유를 끄집어낸다.
-      if (name === '사유') {
-        const m2 = rest.match(/^\s*([^—\-:]{2,12})\s*[—\-:]\s*(.*)$/);
-        if (m2 && REASON_CLASS[m2[1].trim()]) {
-          name = m2[1].trim();
-          rest = m2[2];
-        } else {
-          const k = Object.keys(REASON_CLASS).find(x => rest.startsWith(x));
-          if (k) {
-            name = k;
-            rest = rest.slice(k.length).replace(/^\s*[—\-:]\s*/, '');
-          }
-        }
-      }
-      // 꼬리표에는 감점이 붙는다 — "결론 오류 −3점", "좋음 감점 없음".
-      // 색은 사유로 정하므로 꼬리를 떼고 찾는다. 안 그러면 빨강이어야 할 배지가
-      // 전부 노랑이 된다. 점수 꼬리를 먼저 떼고, 그래도 없으면 접두어로 맞춘다
-      // (사유 이름끼리 서로의 접두어인 것은 없다).
-      const base = name.replace(/\s*[+\-−–—]?\s*\d+(?:\.\d+)?\s*점?\s*$/, '').trim() || name;
-      const kind = REASON_CLASS[base] || REASON_CLASS[name] || REASON_CLASS[Object.keys(REASON_CLASS).find(k => name.startsWith(k))] || 'warn';
-      (card = card || []).push(`<div class="gv-why gv-${kind}"><span class="gv-tag">${esc(name)}</span>` + `<span>${inline(rest)}</span></div>`);
-      continue;
-    }
-
-    // 인용줄 — 학생 문장 또는 고쳐 쓸 말
-    if (t.startsWith('>')) {
-      const body = t.replace(/^>\s?/, '');
-      // 학생 문장은 「」로 시작한다. 화살표가 없어도 「」로 시작하지 않는 줄은
-      // 채점자가 쓴 고칠 말이다(누락 논점의 모범 문장, 덧붙일 문장).
-      // 예전엔 화살표만 봐서 이런 줄이 학생 문장과 똑같은 모양으로 찍혔다.
-      const isFix = /→/.test(body) || !/^「/.test(body.trim());
-      (card = card || []).push(`<div class="${isFix ? 'gv-fixline' : 'gv-said'}">${inline(body)}</div>`);
-      continue;
-    }
     flushCard();
-
-    // 목록
-    const li = t.match(/^[-*]\s+(.+)$/) || t.match(/^(\d+\.\s+.+)$/);
-    if (li) {
-      out.push(`<div class="gv-li">${inline(li[1])}</div>`);
-      continue;
-    }
-    out.push(`<div class="gv-p">${inline(t)}</div>`);
-  }
-  flushTable();
-  flushCard();
-  return out.join('');
+    return out.join('');
 }
 const GRADER_URL = "https://case-grader.bar-exam.workers.dev";
 const mmss = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 // 지난 첨삭을 고를 때 쓴다. 올해 것은 월·일만, 지난해 것은 연도까지.
 const ymd = ms => {
-  const d = new Date(ms),
-    now = new Date();
-  const md = `${d.getMonth() + 1}.${d.getDate()}`;
-  return d.getFullYear() === now.getFullYear() ? md : `${String(d.getFullYear()).slice(2)}.${md}`;
+    const d = new Date(ms), now = new Date();
+    const md = `${d.getMonth() + 1}.${d.getDate()}`;
+    return d.getFullYear() === now.getFullYear() ? md : `${String(d.getFullYear()).slice(2)}.${md}`;
 };
 async function getJSON(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url} — ${r.status}`);
-  return r.json();
+    const r = await fetch(url);
+    if (!r.ok)
+        throw new Error(`${url} — ${r.status}`);
+    return r.json();
 }
-
 /* ── 목록 ───────────────────────────────────────────── */
-function List({
-  subject,
-  onOpen
-}) {
-  const [idx, setIdx] = useState(null);
-  // 다른 기기에서 쓴 첨삭이 늦게 도착하면(store.js 기기 잇기) 목록을 다시 센다
-  const [syncTick, setSyncTick] = useState(0);
-  useEffect(() => {
-    const h = () => setSyncTick(t => t + 1);
-    window.addEventListener('lawhub-sync', h);
-    return () => window.removeEventListener('lawhub-sync', h);
-  }, []);
-  const [reg, setReg] = useState(null); // 쟁점 레지스트리
-  const [err, setErr] = useState(null);
-  const [kind, setKind] = useState("전체");
-  const [issue, setIssue] = useState(""); // 쟁점 필터(빈 값이면 전체)
-  const [done, setDone] = useState({});
-  const [fb, setFb] = useState({}); // 회차 id → 저장된 첨삭 수
-  const [onlyFb, setOnlyFb] = useState(false);
-  // 참고자료 — 회차에 붙일 수 없는 해설·정리(사이트에 기록이 없는 해의 핵심정리, 서면별 기재사항 정리).
-  // 과목 폴더의 refs.json 에 있고, 없으면 칸 자체가 안 보인다.
-  const [refs, setRefs] = useState([]);
-  const [ref, setRef] = useState(null);
-  useBack(!!ref, () => {
-    setRef(null);
-    window.scrollTo(0, 0);
-  }); // 폰 뒤로로 참고자료 닫기
-
-  useEffect(() => {
-    let live = true;
-    setIdx(null);
-    setErr(null);
-    setIssue("");
-    setRefs([]);
-    setRef(null);
-    getJSON(`data/${encodeURIComponent(subject)}/refs.json`).then(d => {
-      if (live) setRefs(d.refs || []);
-    }).catch(() => {});
-    getJSON(`data/${encodeURIComponent(subject)}/index.json`).then(d => {
-      if (!live) return;
-      // 회차 순서: 변시 최근 회부터, 그다음 모의 최근 해·차수부터(사례형 앱과 같게). 파일 순서는 「1회, 10회, 11회…」 글자 순이었다.
-      const kr = e => e.kind === '변시' ? 0 : e.kind === '모의' ? 1 : 2;
-      const exams = (d.exams || []).slice().sort((a, b) => kr(a) - kr(b) || (parseInt(b.year) || 0) - (parseInt(a.year) || 0) || (parseInt(b.round) || 0) - (parseInt(a.round) || 0));
-      setIdx({
-        ...d,
-        exams
-      });
-    }).catch(e => {
-      if (live) setErr(`목록을 불러오지 못했습니다: ${e.message}`);
-    });
-    // 쟁점은 없어도 앱은 돌아간다 — 실패해도 목록은 띄운다.
-    getJSON(`data/issues_${encodeURIComponent(subject)}.json`).then(d => {
-      if (live) setReg(d);
-    }).catch(() => {
-      if (live) setReg({
-        issues: []
-      });
-    });
-    return () => {
-      live = false;
-    };
-  }, [subject]);
-  // 진도·받은 첨삭 수만 다른 기기 것이 늦게 도착하면(lawhub-sync) 다시 센다.
-  // 전에는 이것까지 한 effect 라 동기화가 들어올 때마다 고른 쟁점·열어 둔 참고자료가 풀리고 목록이 다시 「불러오는 중」이 됐다(2026-12-18).
-  useEffect(() => {
-    let live = true;
-    Store.getProgress(subject, 1).then(p => {
-      if (live) setDone(p || {});
-    });
-    // 받은 첨삭을 목록에 표시한다. 목록에서 보이지 않으면 받아 놓고도 다시 찾지 못한다.
-    Store.getRecords({
-      subject,
-      mode: 'record'
-    }).then(rs => {
-      if (!live) return;
-      const m = {};
-      for (const r of rs) if (r.feedback && r.examId) m[r.examId] = (m[r.examId] || 0) + 1;
-      setFb(m);
-    }).catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [subject, syncTick]);
-  if (err) return /*#__PURE__*/React.createElement("div", {
-    className: "card",
-    style: {
-      borderColor: 'var(--no)'
-    }
-  }, err);
-  if (!idx) return /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, "불러오는 중…");
-  if (ref) return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      justifyContent: 'space-between'
-    }
-  }, /*#__PURE__*/React.createElement("strong", null, ref.title), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => {
-      setRef(null);
-      window.scrollTo(0, 0);
-    }
-  }, "← 목록으로")), /*#__PURE__*/React.createElement("div", {
-    className: "muted",
-    style: {
-      marginTop: 6
-    }
-  }, ref.author, " 「", ref.book, "」", ref.note ? " · " + ref.note : "")), /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement(RichDoc, {
-    docId: "ref:" + ref.id,
-    className: "pre",
-    text: ref.text,
-    kind: "answer"
-  })));
-  const label = Object.fromEntries((reg?.issues || []).map(i => [i.id, i.label]));
-  const exams = idx.exams.filter(e => (kind === "전체" || e.kind === kind) && (!onlyFb || fb[e.id] > 0) && (!issue || (e.issueIds || []).includes(issue)));
-  const doneCount = idx.exams.filter(e => done[e.id]?.done).length;
-  const tagged = idx.exams.filter(e => (e.issueIds || []).length).length;
-  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      justifyContent: 'space-between'
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "row"
-  }, ["전체", "변시", "모의"].map(k => /*#__PURE__*/React.createElement("span", {
-    key: k,
-    className: "tag click" + (kind === k ? " on" : ""),
-    onClick: () => setKind(k)
-  }, k)), /*#__PURE__*/React.createElement("span", {
-    className: "tag click" + (onlyFb ? " on" : ""),
-    onClick: () => setOnlyFb(v => !v)
-  }, "첨삭 받은 것")), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, idx.exams.length, "회차 · 푼 것 ", doneCount)), (reg?.issues || []).length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginTop: 10
-    }
-  }, /*#__PURE__*/React.createElement("select", {
-    className: "btn",
-    value: issue,
-    onChange: e => setIssue(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: ""
-  }, "쟁점 전체"), reg.issues.map(i => /*#__PURE__*/React.createElement("option", {
-    key: i.id,
-    value: i.id
-  }, i.label, " (", i.examCount, ")"))), issue && /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => setIssue("")
-  }, "필터 해제"), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "쟁점 있는 회차 ", tagged, "개 (해설·채점기준표 기준)"))), refs.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      justifyContent: 'space-between'
-    }
-  }, /*#__PURE__*/React.createElement("strong", null, "참고자료"), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "회차에 붙지 않는 해설·정리 ", refs.length, "건")), /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginTop: 8
-    }
-  }, refs.map(r => /*#__PURE__*/React.createElement("span", {
-    key: r.id,
-    className: "tag click",
-    onClick: () => {
-      setRef(r);
-      window.scrollTo(0, 0);
-    }
-  }, r.title)))), exams.map(e => /*#__PURE__*/React.createElement("div", {
-    key: e.id,
-    className: "card click",
-    onClick: () => onOpen(e)
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      justifyContent: 'space-between'
-    }
-  }, /*#__PURE__*/React.createElement("strong", null, e.label), /*#__PURE__*/React.createElement("div", {
-    className: "row"
-  }, done[e.id]?.done && /*#__PURE__*/React.createElement("span", {
-    className: "tag ok"
-  }, "푼 것"), fb[e.id] > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "tag gold"
-  }, "첨삭 ", fb[e.id]), e.hasRubric ? /*#__PURE__*/React.createElement("span", {
-    className: "tag gold"
-  }, "채점기준표") : /*#__PURE__*/React.createElement("span", {
-    className: "tag"
-  }, "채점기준표 없음"), e.hasCommentary && /*#__PURE__*/React.createElement("span", {
-    className: "tag ok"
-  }, "해설 ", e.commentaryAuthors.join("·")))), /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginTop: 7
-    }
-  }, e.tasks.length ? e.tasks.map(t => /*#__PURE__*/React.createElement("span", {
-    key: t.no,
-    className: "tag"
-  }, t.title, t.points ? ` ${t.points}점` : "")) : /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "작성할 서면을 자동으로 찾지 못했습니다 — 기록에서 확인하세요"), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "· 기록 ", Math.round(e.chars / 1000), "천자")), (e.issueIds || []).length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginTop: 6
-    }
-  }, e.issueIds.slice(0, 6).map(i => /*#__PURE__*/React.createElement("span", {
-    key: i,
-    className: "tag" + (i === issue ? " on" : "")
-  }, label[i] || i)), e.issueIds.length > 6 && /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "외 ", e.issueIds.length - 6, "개")))), !exams.length && /*#__PURE__*/React.createElement("div", {
-    className: "empty"
-  }, "해당하는 회차가 없습니다."));
+function List({ subject, onOpen }) {
+    const [idx, setIdx] = useState(null);
+    // 다른 기기에서 쓴 첨삭이 늦게 도착하면(store.js 기기 잇기) 목록을 다시 센다
+    const [syncTick, setSyncTick] = useState(0);
+    useEffect(() => { const h = () => setSyncTick(t => t + 1); window.addEventListener('lawhub-sync', h); return () => window.removeEventListener('lawhub-sync', h); }, []);
+    const [reg, setReg] = useState(null); // 쟁점 레지스트리
+    const [err, setErr] = useState(null);
+    const [kind, setKind] = useState("전체");
+    const [issue, setIssue] = useState(""); // 쟁점 필터(빈 값이면 전체)
+    const [done, setDone] = useState({});
+    const [fb, setFb] = useState({}); // 회차 id → 저장된 첨삭 수
+    const [onlyFb, setOnlyFb] = useState(false);
+    const [showIssues, setShowIssues] = useShowIssues();
+    // 참고자료 — 회차에 붙일 수 없는 해설·정리(사이트에 기록이 없는 해의 핵심정리, 서면별 기재사항 정리).
+    // 과목 폴더의 refs.json 에 있고, 없으면 칸 자체가 안 보인다.
+    const [refs, setRefs] = useState([]);
+    const [ref, setRef] = useState(null);
+    useBack(!!ref, () => { setRef(null); window.scrollTo(0, 0); }); // 폰 뒤로로 참고자료 닫기
+    useEffect(() => {
+        let live = true;
+        setIdx(null);
+        setErr(null);
+        setIssue("");
+        setRefs([]);
+        setRef(null);
+        getJSON(`data/${encodeURIComponent(subject)}/refs.json`)
+            .then(d => { if (live)
+            setRefs(d.refs || []); })
+            .catch(() => { });
+        getJSON(`data/${encodeURIComponent(subject)}/index.json`)
+            .then(d => {
+            if (!live)
+                return;
+            // 회차 순서: 변시 최근 회부터, 그다음 모의 최근 해·차수부터(사례형 앱과 같게). 파일 순서는 「1회, 10회, 11회…」 글자 순이었다.
+            const kr = e => e.kind === '변시' ? 0 : e.kind === '모의' ? 1 : 2;
+            const exams = (d.exams || []).slice().sort((a, b) => kr(a) - kr(b) || (parseInt(b.year) || 0) - (parseInt(a.year) || 0) || (parseInt(b.round) || 0) - (parseInt(a.round) || 0));
+            setIdx({ ...d, exams });
+        })
+            .catch(e => { if (live)
+            setErr(`목록을 불러오지 못했습니다: ${e.message}`); });
+        // 쟁점은 없어도 앱은 돌아간다 — 실패해도 목록은 띄운다.
+        getJSON(`data/issues_${encodeURIComponent(subject)}.json`)
+            .then(d => { if (live)
+            setReg(d); })
+            .catch(() => { if (live)
+            setReg({ issues: [] }); });
+        return () => { live = false; };
+    }, [subject]);
+    // 진도·받은 첨삭 수만 다른 기기 것이 늦게 도착하면(lawhub-sync) 다시 센다.
+    // 전에는 이것까지 한 effect 라 동기화가 들어올 때마다 고른 쟁점·열어 둔 참고자료가 풀리고 목록이 다시 「불러오는 중」이 됐다(2026-12-18).
+    useEffect(() => {
+        let live = true;
+        Store.getProgress(subject, 1).then(p => { if (live)
+            setDone(p || {}); });
+        // 받은 첨삭을 목록에 표시한다. 목록에서 보이지 않으면 받아 놓고도 다시 찾지 못한다.
+        Store.getRecords({ subject, mode: 'record' }).then(rs => {
+            if (!live)
+                return;
+            const m = {};
+            for (const r of rs)
+                if (r.feedback && r.examId)
+                    m[r.examId] = (m[r.examId] || 0) + 1;
+            setFb(m);
+        }).catch(() => { });
+        return () => { live = false; };
+    }, [subject, syncTick]);
+    if (err)
+        return React.createElement("div", { className: "card", style: { borderColor: 'var(--no)' } }, err);
+    if (!idx)
+        return React.createElement("div", { className: "card" }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026");
+    if (ref)
+        return (React.createElement("div", null,
+            React.createElement("div", { className: "card" },
+                React.createElement("div", { className: "row", style: { justifyContent: 'space-between' } },
+                    React.createElement("strong", null, ref.title),
+                    React.createElement("button", { className: "btn", onClick: () => { setRef(null); window.scrollTo(0, 0); } }, "\u2190 \uBAA9\uB85D\uC73C\uB85C")),
+                React.createElement("div", { className: "muted", style: { marginTop: 6 } },
+                    ref.author,
+                    " \u300C",
+                    ref.book,
+                    "\u300D",
+                    ref.note ? " · " + ref.note : "")),
+            React.createElement("div", { className: "card" },
+                React.createElement(RichDoc, { docId: "ref:" + ref.id, className: "pre", text: ref.text, kind: "answer" }))));
+    const label = Object.fromEntries((reg?.issues || []).map(i => [i.id, i.label]));
+    const exams = idx.exams.filter(e => (kind === "전체" || e.kind === kind) &&
+        (!onlyFb || fb[e.id] > 0) &&
+        (!issue || (e.issueIds || []).includes(issue)));
+    const doneCount = idx.exams.filter(e => done[e.id]?.done).length;
+    const tagged = idx.exams.filter(e => (e.issueIds || []).length).length;
+    return (React.createElement("div", null,
+        React.createElement("div", { className: "card" },
+            React.createElement("div", { className: "row", style: { justifyContent: 'space-between' } },
+                React.createElement("div", { className: "row" },
+                    ["전체", "변시", "모의"].map(k => React.createElement("span", { key: k, className: "tag click" + (kind === k ? " on" : ""), onClick: () => setKind(k) }, k)),
+                    React.createElement("span", { className: "tag click" + (onlyFb ? " on" : ""), onClick: () => setOnlyFb(v => !v) }, "\uCCA8\uC0AD \uBC1B\uC740 \uAC83")),
+                React.createElement("span", { className: "muted" },
+                    idx.exams.length,
+                    "\uD68C\uCC28 \u00B7 \uD47C \uAC83 ",
+                    doneCount)),
+            (reg?.issues || []).length > 0 &&
+                React.createElement("div", { className: "row", style: { marginTop: 10 } },
+                    React.createElement("select", { className: "btn", value: issue, onChange: e => setIssue(e.target.value) },
+                        React.createElement("option", { value: "" }, "\uC7C1\uC810 \uC804\uCCB4"),
+                        reg.issues.map(i => React.createElement("option", { key: i.id, value: i.id },
+                            i.label,
+                            " (",
+                            i.examCount,
+                            ")"))),
+                    issue && React.createElement("button", { className: "btn", onClick: () => setIssue("") }, "\uD544\uD130 \uD574\uC81C"),
+                    React.createElement("span", { className: "tag click" + (showIssues ? " on" : ""), onClick: () => setShowIssues(!showIssues) }, showIssues ? "쟁점 보이는 중" : "쟁점 숨김"),
+                    React.createElement("span", { className: "muted" },
+                        "\uC7C1\uC810 \uC788\uB294 \uD68C\uCC28 ",
+                        tagged,
+                        "\uAC1C (\uD574\uC124\u00B7\uCC44\uC810\uAE30\uC900\uD45C \uAE30\uC900)",
+                        !showIssues && " · 풀기 전에 답이 보이지 않게 기본은 숨깁니다"))),
+        refs.length > 0 &&
+            React.createElement("div", { className: "card" },
+                React.createElement("div", { className: "row", style: { justifyContent: 'space-between' } },
+                    React.createElement("strong", null, "\uCC38\uACE0\uC790\uB8CC"),
+                    React.createElement("span", { className: "muted" },
+                        "\uD68C\uCC28\uC5D0 \uBD99\uC9C0 \uC54A\uB294 \uD574\uC124\u00B7\uC815\uB9AC ",
+                        refs.length,
+                        "\uAC74")),
+                React.createElement("div", { className: "row", style: { marginTop: 8 } }, refs.map(r => React.createElement("span", { key: r.id, className: "tag click", onClick: () => { setRef(r); window.scrollTo(0, 0); } }, r.title)))),
+        exams.map(e => React.createElement("div", { key: e.id, className: "card click", onClick: () => onOpen(e) },
+            React.createElement("div", { className: "row", style: { justifyContent: 'space-between' } },
+                React.createElement("strong", null, e.label),
+                React.createElement("div", { className: "row" },
+                    done[e.id]?.done && React.createElement("span", { className: "tag ok" }, "\uD47C \uAC83"),
+                    fb[e.id] > 0 && React.createElement("span", { className: "tag gold" },
+                        "\uCCA8\uC0AD ",
+                        fb[e.id]),
+                    e.hasRubric
+                        ? React.createElement("span", { className: "tag gold" }, "\uCC44\uC810\uAE30\uC900\uD45C")
+                        : React.createElement("span", { className: "tag" }, "\uCC44\uC810\uAE30\uC900\uD45C \uC5C6\uC74C"),
+                    e.hasCommentary &&
+                        React.createElement("span", { className: "tag ok" },
+                            "\uD574\uC124 ",
+                            e.commentaryAuthors.join("·")))),
+            React.createElement("div", { className: "row", style: { marginTop: 7 } },
+                e.tasks.length
+                    ? e.tasks.map(t => React.createElement("span", { key: t.no, className: "tag" },
+                        t.title,
+                        t.points ? ` ${t.points}점` : ""))
+                    : React.createElement("span", { className: "muted" }, "\uC791\uC131\uD560 \uC11C\uBA74\uC744 \uC790\uB3D9\uC73C\uB85C \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4 \u2014 \uAE30\uB85D\uC5D0\uC11C \uD655\uC778\uD558\uC138\uC694"),
+                React.createElement("span", { className: "muted" },
+                    "\u00B7 \uAE30\uB85D ",
+                    Math.round(e.chars / 1000),
+                    "\uCC9C\uC790")),
+            (e.issueIds || []).length > 0 && (showIssues
+                ? React.createElement("div", { className: "row", style: { marginTop: 6 } },
+                    e.issueIds.slice(0, 6).map(i => React.createElement("span", { key: i, className: "tag" + (i === issue ? " on" : "") }, label[i] || i)),
+                    e.issueIds.length > 6 &&
+                        React.createElement("span", { className: "muted" },
+                            "\uC678 ",
+                            e.issueIds.length - 6,
+                            "\uAC1C"))
+                : React.createElement("div", { className: "row", style: { marginTop: 6 } },
+                    issue && e.issueIds.includes(issue) && React.createElement("span", { className: "tag on" }, label[issue] || issue),
+                    React.createElement("span", { className: "muted" }, issue ? `외 쟁점 ${e.issueIds.length - 1}개` : `쟁점 ${e.issueIds.length}개`))))),
+        !exams.length && React.createElement("div", { className: "empty" }, "\uD574\uB2F9\uD558\uB294 \uD68C\uCC28\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.")));
 }
-
 /* ── 풀이 ───────────────────────────────────────────── */
-
 // 긴 글(기록·사례 지문)에서 맨 위로 — 두 화면 넘게 내려가면 오른쪽 아래(의견 단추 위)에 뜬다(2026-12-10 점검: 기록 하나가 폰에서 2만 8천px)
 // 「법」 단추(/lawgo.js, 바닥에서 62~102px)와 겹쳐 그 밑에 가려졌다 — 그 위(124px)로 올린다(2026-12-18). 글자 크기(zoom 0.9~1.3)를 곱해도 겹치지 않는 값
 function ToTop() {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const f = () => setOn(window.scrollY > window.innerHeight * 2);
-    f();
-    window.addEventListener('scroll', f, {
-      passive: true
-    });
-    return () => window.removeEventListener('scroll', f);
-  }, []);
-  if (!on) return null;
-  return /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    "aria-label": "맨 위로",
-    title: "맨 위로",
-    onClick: () => window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    }),
-    style: {
-      position: 'fixed',
-      right: 12,
-      bottom: 124,
-      zIndex: 50,
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      border: '1px solid var(--bd)',
-      background: 'var(--sf)',
-      color: 'var(--tx2)',
-      fontSize: 17,
-      lineHeight: 1,
-      cursor: 'pointer',
-      boxShadow: '0 2px 10px rgba(0,0,0,.14)',
-      opacity: .88
-    }
-  }, "↑");
+    const [on, setOn] = useState(false);
+    useEffect(() => {
+        const f = () => setOn(window.scrollY > window.innerHeight * 2);
+        f();
+        window.addEventListener('scroll', f, { passive: true });
+        return () => window.removeEventListener('scroll', f);
+    }, []);
+    if (!on)
+        return null;
+    return React.createElement("button", { type: "button", "aria-label": "\uB9E8 \uC704\uB85C", title: "\uB9E8 \uC704\uB85C", onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }), style: { position: 'fixed', right: 12, bottom: 124, zIndex: 50, width: 40, height: 40, borderRadius: 20, border: '1px solid var(--bd)',
+            background: 'var(--sf)', color: 'var(--tx2)', fontSize: 17, lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 10px rgba(0,0,0,.14)', opacity: .88 } }, "\u2191");
 }
-function Solve({
-  subject,
-  exam,
-  onBack
-}) {
-  const [d, setD] = useState(null);
-  const [err, setErr] = useState(null);
-  const [tab, setTab] = useState(0); // 과제 index
-  const [answers, setAnswers] = useState({});
-  const [elapsed, setElapsed] = useState(0);
-  const [timed, setTimed] = useState(false); // 시험 시간을 걸었는가(위 「⏱ 시험 시간 재기」)
-  const [pane, setPane] = useState("record"); // record | rubric
-  const [saved, setSaved] = useState(false);
-  const [grades, setGrades] = useState({}); // 서면 키별 채점 상태
-  // 받은 첨삭은 Store.record 로 기기에 남는데, 예전에는 그걸 다시 꺼내 보는 곳이
-  // 없어서 회차를 나가는 순간 사라졌다. 들어올 때 다시 읽어 온다.
-  const [past, setPast] = useState([]); // 이 회차에 저장된 지난 첨삭(최신순)
-  const [pastPick, setPastPick] = useState({}); // 서면 키 → 보고 있는 지난 첨삭의 at
-
-  // 과제를 못 뽑은 회차도 답안칸 하나로는 쓸 수 있어야 한다.
-  const tasks = d?.tasks?.length ? d.tasks : [{
-    no: 1,
-    title: "답안",
-    points: null
-  }];
-  // 허브 주간 세트가 서면까지 골라 보냈으면 그 서면 탭으로 연다(이 회차를 처음 열 때 한 번만)
-  useEffect(() => {
-    if (!d || !INCOMING_TASK || exam.id !== INCOMING_EXAM) return;
-    const i = (d.tasks || []).findIndex(t => t.no === INCOMING_TASK);
-    if (i > 0) setTab(i);
-  }, [d]);
-  const cur = tasks[Math.min(tab, tasks.length - 1)];
-  const key = `t${cur.no}`;
-  const limit = recLimit(subject, tasks),
-    left = limit - elapsed,
-    over = timed && left <= 0;
-  const hmmss = s => {
-    s = Math.max(0, s);
-    const h = Math.floor(s / 3600);
-    return (h ? h + ":" : "") + mmss(s % 3600);
-  };
-
-  // 채점 근거가 부실한 회차를 **채점 전에** 알린다. 예전에는 다 돌린 뒤 결과 첫 줄에서야
-  // "근거 없이 평가했다"는 걸 알 수 있었다. 판정은 Worker(buildRecordPrompt)와 같은 기준이다.
-  const basisNote = React.useMemo(() => {
-    if (!d) return null;
-    const why = [];
-    if (!(d.rubricText || "").trim() && !(d.commentaries || []).length) why.push("이 회차는 채점기준표도 해설도 없습니다");
-    if (!(d.problemText || "").trim()) why.push("사건 기록 전문이 없습니다");
-    if (!(cur.points > 0) && tasks.length > 1) why.push("서면별 배점이 공개되지 않아 100점 만점으로 환산해 채점합니다");
-    if (!why.length) return null;
-    return why.join(" · ");
-  }, [d, cur, tasks.length]);
-  useEffect(() => {
-    let live = true;
-    getJSON(`data/${encodeURIComponent(subject)}/exams/${exam.id}.json`).then(async j => {
-      if (!live) return;
-      setD(j);
-      const list = j.tasks?.length ? j.tasks : [{
-        no: 1
-      }];
-      const drafts = {};
-      for (const t of list) {
-        const v = await Store.getDraft(`${exam.id}::t${t.no}`);
-        if (v) drafts[`t${t.no}`] = v;
-      }
-      if (live) setAnswers(drafts);
-      const rs = await Store.getRecords({
-        examId: exam.id,
-        mode: 'record'
-      }).catch(() => []);
-      if (live) setPast(rs.filter(r => r.feedback));
-    }).catch(e => {
-      if (live) setErr(`문제를 불러오지 못했습니다: ${e.message}`);
-    });
-    return () => {
-      live = false;
+function Solve({ subject, exam, onBack }) {
+    const [d, setD] = useState(null);
+    const [err, setErr] = useState(null);
+    const [tab, setTab] = useState(0); // 과제 index
+    const [answers, setAnswers] = useState({});
+    const [elapsed, setElapsed] = useState(0);
+    const [timed, setTimed] = useState(false); // 시험 시간을 걸었는가(위 「⏱ 시험 시간 재기」)
+    const [pane, setPane] = useState("record"); // record | rubric
+    const [saved, setSaved] = useState(false);
+    const [grades, setGrades] = useState({}); // 서면 키별 채점 상태
+    // 받은 첨삭은 Store.record 로 기기에 남는데, 예전에는 그걸 다시 꺼내 보는 곳이
+    // 없어서 회차를 나가는 순간 사라졌다. 들어올 때 다시 읽어 온다.
+    const [past, setPast] = useState([]); // 이 회차에 저장된 지난 첨삭(최신순)
+    const [pastPick, setPastPick] = useState({}); // 서면 키 → 보고 있는 지난 첨삭의 at
+    // 폰(≤900px): 기록과 답안이 한 줄로 쌓이면 수만 자 기록 끝까지 내려가야 답안 칸이 나왔다.
+    // 맨 위 「기록 / 답안」 줄로 판을 바꾸고, 판마다 보던 자리를 기억한다(2026-12-18)
+    const narrow = useNarrow();
+    const [mpane, setMpane] = useState("rec");
+    const paneY = useRef({});
+    const gridRef = useRef(null);
+    useEffect(() => { document.body.classList.add('solving'); return () => document.body.classList.remove('solving'); }, []);
+    const switchPane = to => {
+        if (to === mpane)
+            return;
+        paneY.current[mpane] = window.scrollY;
+        setMpane(to);
+        const top = gridRef.current ? gridRef.current.getBoundingClientRect().top + window.scrollY - 56 : 0;
+        const y = paneY.current[to];
+        requestAnimationFrame(() => window.scrollTo(0, y != null ? y : Math.max(0, Math.min(window.scrollY, top))));
     };
-  }, [subject, exam.id]);
-  useEffect(() => {
-    const t = setInterval(() => setElapsed(s => s + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  // 600ms 디바운스 사이에 탭을 닫으면 마지막 타이핑이 날아간다 —
-  // 이탈 신호에 즉시 한 번 더 저장한다. (모바일은 visibilitychange 가 유일하게 믿을 만하다)
-  const pending = React.useRef(null);
-  // 저장 타이머는 ref 에 둔다 — 전에는 setAnswer._t(함수 속성)에 두어 렌더마다 새 함수라 앞 타이머를 못 지워, 글자마다 저장했다
-  const saveT = React.useRef(0);
-  const flushDraft = React.useCallback(() => {
-    const p = pending.current;
-    if (!p) return;
-    pending.current = null;
-    clearTimeout(saveT.current);
-    Store.setDraft(p.k, p.v);
-  }, []);
-  React.useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') flushDraft();
-    };
-    document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('pagehide', flushDraft);
-    return () => {
-      document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('pagehide', flushDraft);
-    };
-  }, [flushDraft]);
-  const setAnswer = (k, v) => {
-    setAnswers(a => ({
-      ...a,
-      [k]: v
-    }));
-    setSaved(false);
-    const dk = `${exam.id}::${k}`;
-    // 다른 서면으로 옮겨 곧바로 쓰면 앞 서면의 마지막 글이 저장 전에 밀려난다 — 먼저 저장한다
-    if (pending.current && pending.current.k !== dk) Store.setDraft(pending.current.k, pending.current.v);
-    pending.current = {
-      k: dk,
-      v
-    };
-    clearTimeout(saveT.current);
-    saveT.current = setTimeout(() => {
-      pending.current = null;
-      Store.setDraft(dk, v);
-    }, 600);
-  };
-  const submit = async () => {
-    const parts = tasks.map(t => {
-      const v = (answers[`t${t.no}`] || "").trim();
-      return v ? `【${t.title}】\n${v}` : null;
-    }).filter(Boolean);
-    if (!parts.length) return;
-    await Store.record({
-      subject,
-      mode: "record",
-      examId: exam.id,
-      label: exam.label || d && d.label || exam.id,
-      round: 1,
-      issueIds: exam.issueIds || d && d.issueIds || [],
-      text: parts.join("\n\n"),
-      seconds: elapsed
-    });
-    const p = await Store.getProgress(subject, 1);
-    await Store.setProgress(subject, 1, {
-      ...p,
-      [exam.id]: {
-        done: true,
-        at: Date.now()
-      }
-    });
-    setSaved(true);
-  };
-
-  // AI 채점 — Worker가 SSE로 흘려보내는 피드백을 받아 쌓는다.
-  // 피드백 전문은 Store.record 로 남고, 같은 ID 서버 자리에도 함께 올라간다(store.js 기기 잇기).
-  const runGrade = async () => {
-    const text = (answers[key] || "").trim();
-    if (!text || !GRADER_URL || grades[key]?.running) return;
-    const put = v => setGrades(g => ({
-      ...g,
-      [key]: {
-        ...(g[key] || {}),
-        ...v
-      }
-    }));
-    put({
-      running: true,
-      text: "",
-      score: null,
-      error: null
-    });
-    try {
-      const res = await fetch(GRADER_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          subject,
-          examId: exam.id,
-          taskNo: cur.no,
-          answer: text
+    // 과제를 못 뽑은 회차도 답안칸 하나로는 쓸 수 있어야 한다.
+    const tasks = (d?.tasks?.length ? d.tasks : [{ no: 1, title: "답안", points: null }]);
+    // 허브 주간 세트가 서면까지 골라 보냈으면 그 서면 탭으로 연다(이 회차를 처음 열 때 한 번만)
+    useEffect(() => {
+        if (!d || !INCOMING_TASK || exam.id !== INCOMING_EXAM)
+            return;
+        const i = (d.tasks || []).findIndex(t => t.no === INCOMING_TASK);
+        if (i > 0)
+            setTab(i);
+    }, [d]);
+    const cur = tasks[Math.min(tab, tasks.length - 1)];
+    const key = `t${cur.no}`;
+    const limit = recLimit(subject, tasks), left = limit - elapsed, over = timed && left <= 0;
+    const hmmss = s => { s = Math.max(0, s); const h = Math.floor(s / 3600); return (h ? h + ":" : "") + mmss(s % 3600); };
+    // 채점 근거가 부실한 회차를 **채점 전에** 알린다. 예전에는 다 돌린 뒤 결과 첫 줄에서야
+    // "근거 없이 평가했다"는 걸 알 수 있었다. 판정은 Worker(buildRecordPrompt)와 같은 기준이다.
+    const basisNote = React.useMemo(() => {
+        if (!d)
+            return null;
+        const why = [];
+        if (!(d.rubricText || "").trim() && !(d.commentaries || []).length)
+            why.push("이 회차는 채점기준표도 해설도 없습니다");
+        if (!(d.problemText || "").trim())
+            why.push("사건 기록 전문이 없습니다");
+        if (!(cur.points > 0) && tasks.length > 1)
+            why.push("서면별 배점이 공개되지 않아 100점 만점으로 환산해 채점합니다");
+        if (!why.length)
+            return null;
+        return why.join(" · ");
+    }, [d, cur, tasks.length]);
+    useEffect(() => {
+        let live = true;
+        getJSON(`data/${encodeURIComponent(subject)}/exams/${exam.id}.json`)
+            .then(async (j) => {
+            if (!live)
+                return;
+            setD(j);
+            const list = j.tasks?.length ? j.tasks : [{ no: 1 }];
+            const drafts = {};
+            for (const t of list) {
+                const v = await Store.getDraft(`${exam.id}::t${t.no}`);
+                if (v)
+                    drafts[`t${t.no}`] = v;
+            }
+            if (live)
+                setAnswers(drafts);
+            const rs = await Store.getRecords({ examId: exam.id, mode: 'record' }).catch(() => []);
+            if (live)
+                setPast(rs.filter(r => r.feedback));
         })
-      });
-      if (!res.ok) {
-        const msg = await res.json().catch(() => ({
-          error: `서버 오류 ${res.status}`
-        }));
-        put({
-          running: false,
-          error: msg.error || `서버 오류 ${res.status}`
+            .catch(e => { if (live)
+            setErr(`문제를 불러오지 못했습니다: ${e.message}`); });
+        return () => { live = false; };
+    }, [subject, exam.id]);
+    useEffect(() => {
+        const t = setInterval(() => setElapsed(s => s + 1), 1000);
+        return () => clearInterval(t);
+    }, []);
+    // 600ms 디바운스 사이에 탭을 닫으면 마지막 타이핑이 날아간다 —
+    // 이탈 신호에 즉시 한 번 더 저장한다. (모바일은 visibilitychange 가 유일하게 믿을 만하다)
+    const pending = React.useRef(null);
+    // 저장 타이머는 ref 에 둔다 — 전에는 setAnswer._t(함수 속성)에 두어 렌더마다 새 함수라 앞 타이머를 못 지워, 글자마다 저장했다
+    const saveT = React.useRef(0);
+    const flushDraft = React.useCallback(() => {
+        const p = pending.current;
+        if (!p)
+            return;
+        pending.current = null;
+        clearTimeout(saveT.current);
+        Store.setDraft(p.k, p.v);
+    }, []);
+    React.useEffect(() => {
+        const onHide = () => { if (document.visibilityState === 'hidden')
+            flushDraft(); };
+        document.addEventListener('visibilitychange', onHide);
+        window.addEventListener('pagehide', flushDraft);
+        return () => {
+            document.removeEventListener('visibilitychange', onHide);
+            window.removeEventListener('pagehide', flushDraft);
+        };
+    }, [flushDraft]);
+    const setAnswer = (k, v) => {
+        setAnswers(a => ({ ...a, [k]: v }));
+        setSaved(false);
+        const dk = `${exam.id}::${k}`;
+        // 다른 서면으로 옮겨 곧바로 쓰면 앞 서면의 마지막 글이 저장 전에 밀려난다 — 먼저 저장한다
+        if (pending.current && pending.current.k !== dk)
+            Store.setDraft(pending.current.k, pending.current.v);
+        pending.current = { k: dk, v };
+        clearTimeout(saveT.current);
+        saveT.current = setTimeout(() => {
+            pending.current = null;
+            Store.setDraft(dk, v);
+        }, 600);
+    };
+    const submit = async () => {
+        const parts = tasks.map(t => {
+            const v = (answers[`t${t.no}`] || "").trim();
+            return v ? `【${t.title}】\n${v}` : null;
+        }).filter(Boolean);
+        if (!parts.length)
+            return;
+        await Store.record({
+            subject, mode: "record", examId: exam.id, label: exam.label || (d && d.label) || exam.id,
+            round: 1, issueIds: exam.issueIds || (d && d.issueIds) || [], text: parts.join("\n\n"), seconds: elapsed,
         });
-        return;
-      }
-      const reader = res.body.getReader(),
-        dec = new TextDecoder();
-      let buf = "",
-        acc = "",
-        errMsg = null;
-      for (;;) {
-        const {
-          value,
-          done
-        } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, {
-          stream: true
-        });
-        const lines = buf.split("\n\n");
-        buf = lines.pop();
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          let ev;
-          try {
-            ev = JSON.parse(line.slice(6));
-          } catch {
-            continue;
-          }
-          if (ev.t) {
-            acc += ev.t;
-            put({
-              text: acc
+        const p = await Store.getProgress(subject, 1);
+        await Store.setProgress(subject, 1, { ...p, [exam.id]: { done: true, at: Date.now() } });
+        setSaved(true);
+    };
+    // AI 채점 — Worker가 SSE로 흘려보내는 피드백을 받아 쌓는다.
+    // 피드백 전문은 Store.record 로 남고, 같은 ID 서버 자리에도 함께 올라간다(store.js 기기 잇기).
+    const runGrade = async () => {
+        const text = (answers[key] || "").trim();
+        if (!text || !GRADER_URL || grades[key]?.running)
+            return;
+        const put = v => setGrades(g => ({ ...g, [key]: { ...(g[key] || {}), ...v } }));
+        put({ running: true, text: "", score: null, error: null });
+        try {
+            const res = await fetch(GRADER_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ subject, examId: exam.id, taskNo: cur.no, answer: text }),
             });
-          }
-          if (ev.error) errMsg = ev.error;
+            if (!res.ok) {
+                const msg = await res.json().catch(() => ({ error: `서버 오류 ${res.status}` }));
+                put({ running: false, error: msg.error || `서버 오류 ${res.status}` });
+                return;
+            }
+            const reader = res.body.getReader(), dec = new TextDecoder();
+            let buf = "", acc = "", errMsg = null;
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done)
+                    break;
+                buf += dec.decode(value, { stream: true });
+                const lines = buf.split("\n\n");
+                buf = lines.pop();
+                for (const line of lines) {
+                    if (!line.startsWith("data: "))
+                        continue;
+                    let ev;
+                    try {
+                        ev = JSON.parse(line.slice(6));
+                    }
+                    catch {
+                        continue;
+                    }
+                    if (ev.t) {
+                        acc += ev.t;
+                        put({ text: acc });
+                    }
+                    if (ev.error)
+                        errMsg = ev.error;
+                }
+            }
+            const m = acc.match(/\[\[SCORE:\s*(\d+)\s*\]\]/);
+            // 모델이 만점을 넘겨 적어도 기록·진도 집계가 무너지지 않게 만점에서 자른다
+            const score = m ? Math.min(Number(m[1]), cur.points || 100) : null;
+            const bodyText = acc.replace(/\[\[SCORE:[^\]]*\]\]/g, "").trim();
+            put({ running: false, text: bodyText, score, error: errMsg });
+            if (score !== null) {
+                const rec = await Store.record({
+                    subject, mode: "record", examId: exam.id,
+                    label: `${exam.label || (d && d.label) || exam.id} ${cur.title}`,
+                    round: 1, issueIds: exam.issueIds || (d && d.issueIds) || [], score,
+                    maxScore: cur.points || 100, taskNo: cur.no,
+                    text, feedback: bodyText, seconds: elapsed,
+                });
+                // 탭을 옮겼다 돌아와도 방금 받은 첨삭이 그대로 있어야 한다
+                setPast(p => [rec, ...p]);
+                // 허브 점수판에 남긴다(주간 세트로 들어왔으면 그 주의 점수로)
+                pushScore({ k: 'record', set: (exam.id === INCOMING_EXAM && INCOMING_SET) || null, area: subject,
+                    label: `${exam.label || (d && d.label) || exam.id} ${cur.title}`, score, max: cur.points || 100, sec: elapsed });
+            }
+            // 첨삭의 「놓친 것」에 적힌 쟁점을 암기장의 그 줄로 보낸다
+            const lost = ((bodyText.split(/^##\s*놓친\s*(?:것|쟁점).*$/m)[1] || '').split(/^##\s/m)[0].match(/^\s*[-*]\s*\*\*.+$/gm) || []);
+            const issueIds = exam.issueIds || (d && d.issueIds) || [];
+            if (lost.length && issueIds.length) {
+                const imap = await loadIssueMap(subject);
+                const ids = issueIds.filter(id => imap[id] && lost.some(line => lineHasIssue(imap[id], line)));
+                if (ids.length) {
+                    const n = await sendMissed(exam.id, ids);
+                    if (n)
+                        put({ sent: n });
+                }
+            }
         }
-      }
-      const m = acc.match(/\[\[SCORE:\s*(\d+)\s*\]\]/);
-      // 모델이 만점을 넘겨 적어도 기록·진도 집계가 무너지지 않게 만점에서 자른다
-      const score = m ? Math.min(Number(m[1]), cur.points || 100) : null;
-      const bodyText = acc.replace(/\[\[SCORE:[^\]]*\]\]/g, "").trim();
-      put({
-        running: false,
-        text: bodyText,
-        score,
-        error: errMsg
-      });
-      if (score !== null) {
-        const rec = await Store.record({
-          subject,
-          mode: "record",
-          examId: exam.id,
-          label: `${exam.label || d && d.label || exam.id} ${cur.title}`,
-          round: 1,
-          issueIds: exam.issueIds || d && d.issueIds || [],
-          score,
-          maxScore: cur.points || 100,
-          taskNo: cur.no,
-          text,
-          feedback: bodyText,
-          seconds: elapsed
-        });
-        // 탭을 옮겼다 돌아와도 방금 받은 첨삭이 그대로 있어야 한다
-        setPast(p => [rec, ...p]);
-        // 허브 점수판에 남긴다(주간 세트로 들어왔으면 그 주의 점수로)
-        pushScore({
-          k: 'record',
-          set: exam.id === INCOMING_EXAM && INCOMING_SET || null,
-          area: subject,
-          label: `${exam.label || d && d.label || exam.id} ${cur.title}`,
-          score,
-          max: cur.points || 100,
-          sec: elapsed
-        });
-      }
-      // 첨삭의 「놓친 것」에 적힌 쟁점을 암기장의 그 줄로 보낸다
-      const lost = (bodyText.split(/^##\s*놓친\s*(?:것|쟁점).*$/m)[1] || '').split(/^##\s/m)[0].match(/^\s*[-*]\s*\*\*.+$/gm) || [];
-      const issueIds = exam.issueIds || d && d.issueIds || [];
-      if (lost.length && issueIds.length) {
-        const imap = await loadIssueMap(subject);
-        const ids = issueIds.filter(id => imap[id] && lost.some(line => lineHasIssue(imap[id], line)));
-        if (ids.length) {
-          const n = await sendMissed(exam.id, ids);
-          if (n) put({
-            sent: n
-          });
+        catch (e) {
+            put({ running: false, error: `채점 요청 실패: ${e.message}` });
         }
-      }
-    } catch (e) {
-      put({
-        running: false,
-        error: `채점 요청 실패: ${e.message}`
-      });
-    }
-  };
-  if (err) return /*#__PURE__*/React.createElement("div", {
-    className: "card",
-    style: {
-      borderColor: 'var(--no)'
-    }
-  }, err, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    style: {
-      marginTop: 10
-    },
-    onClick: onBack
-  }, "목록으로")));
-  if (!d) return /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, "불러오는 중…");
-  const written = tasks.filter(t => (answers[`t${t.no}`] || "").trim()).length;
-  const grade = grades[key];
-
-  // 지난 첨삭은 이 서면 몫만 고른다. taskNo 가 없는 옛 기록은 label 꼬리로 맞춘다.
-  const taskOf = r => r.taskNo != null ? r.taskNo : (tasks.find(t => String(r.label || "").endsWith(t.title)) || {}).no;
-  const pastHere = past.filter(r => taskOf(r) === cur.no);
-  const picked = pastHere.find(r => r.at === pastPick[key]) || pastHere[0] || null;
-  const isLive = !!(grade && (grade.text || grade.error || grade.running));
-  const shown = isLive ? {
-    text: grade.text,
-    score: grade.score,
-    error: grade.error,
-    running: grade.running,
-    sent: grade.sent,
-    at: null
-  } : picked ? {
-    text: picked.feedback,
-    score: picked.score,
-    error: null,
-    running: false,
-    at: picked.at
-  } : null;
-
-  // 아직 첨삭을 안 받은 서면 — 제출만 하고 나가면 첨삭을 한 번도 못 보던 것을 막는다
-  const gradedNos = new Set(past.map(taskOf).filter(n => n != null));
-  for (const [k, g] of Object.entries(grades)) if (g && g.score != null) gradedNos.add(Number(k.slice(1)));
-  const ungraded = tasks.filter(t => (answers[`t${t.no}`] || "").trim() && !gradedNos.has(t.no));
-  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      justifyContent: 'space-between',
-      marginBottom: 11
-    }
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: onBack
-  }, "← 목록"), /*#__PURE__*/React.createElement("div", {
-    className: "row"
-  }, timed ? /*#__PURE__*/React.createElement("span", {
-    className: "tag" + (left <= 300 ? " warn" : "")
-  }, over ? "시험 시간 종료" : "남은 시간 " + hmmss(left)) : /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "경과 ", hmmss(elapsed)), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "· 작성 ", written, "/", tasks.length), timed ? /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    style: {
-      padding: '4px 10px',
-      fontSize: 12.5
-    },
-    onClick: () => setTimed(false)
-  }, "시간 제한 끄기") : /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    style: {
-      padding: '4px 10px',
-      fontSize: 12.5
-    },
-    onClick: () => {
-      setTimed(true);
-      setElapsed(0);
-    }
-  }, "⏱ 시험 시간 재기 (", Math.round(limit / 60), "분)"), saved && /*#__PURE__*/React.createElement("span", {
-    className: "tag ok"
-  }, "기록됨"))), /*#__PURE__*/React.createElement("div", {
-    className: "solve"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "col"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "tabs",
-    style: {
-      marginBottom: 10
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "tab" + (pane === "record" ? " on" : ""),
-    onClick: () => setPane("record")
-  }, "기록"), d.rubricText && /*#__PURE__*/React.createElement("div", {
-    className: "tab" + (pane === "rubric" ? " on" : ""),
-    onClick: () => setPane("rubric")
-  }, "채점기준표"), (d.commentaries || []).length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "tab" + (pane === "comm" ? " on" : ""),
-    onClick: () => setPane("comm")
-  }, "해설 (", d.commentaries.length, ")")), pane === "record" && /*#__PURE__*/React.createElement(React.Fragment, null, d.problemBlock && /*#__PURE__*/React.createElement("div", {
-    className: "card",
-    style: {
-      background: 'var(--sf2)',
-      marginBottom: 11
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "title"
-  }, "문제"), /*#__PURE__*/React.createElement(RichDoc, {
-    docId: exam.id + ":pblock",
-    className: "pre",
-    text: d.problemBlock,
-    kind: "problem"
-  })), /*#__PURE__*/React.createElement(RichDoc, {
-    docId: exam.id + ":record",
-    className: "pre",
-    text: d.problemText,
-    kind: "record"
-  })), pane === "rubric" && (d.rubricText ? /*#__PURE__*/React.createElement(RichDoc, {
-    docId: exam.id + ":rubric",
-    text: d.rubricText,
-    kind: "rubric"
-  }) : /*#__PURE__*/React.createElement("div", {
-    className: "empty"
-  }, "이 회차는 채점기준표가 공개되지 않았습니다.")), pane === "comm" && (d.commentaries || []).map((c, i) => /*#__PURE__*/React.createElement("div", {
-    key: i,
-    style: {
-      marginBottom: 16
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginBottom: 7
-    }
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "tag gold"
-  }, c.author), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, c.title, " · ", c.pageCount, "쪽")), /*#__PURE__*/React.createElement(RichDoc, {
-    docId: exam.id + ":comm:" + i + ":" + c.author,
-    className: "pre",
-    text: c.text,
-    kind: "answer"
-  }), c.truncated && /*#__PURE__*/React.createElement("div", {
-    className: "muted",
-    style: {
-      marginTop: 7
-    }
-  }, "분량이 많아 앞부분만 실었습니다."))))), /*#__PURE__*/React.createElement("div", {
-    className: "col"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, tasks.length > 1 && /*#__PURE__*/React.createElement("div", {
-    className: "tabs"
-  }, tasks.map((t, i) => /*#__PURE__*/React.createElement("div", {
-    key: t.no,
-    className: "tab" + (i === tab ? " on" : ""),
-    onClick: () => setTab(i)
-  }, t.title, t.points ? ` (${t.points}점)` : "", (answers[`t${t.no}`] || "").trim() && " ✓"))), /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      justifyContent: 'space-between',
-      marginBottom: 8
-    }
-  }, /*#__PURE__*/React.createElement("strong", null, cur.title, cur.points ? ` · ${cur.points}점` : "")), timed && over && /*#__PURE__*/React.createElement("div", {
-    className: "banner",
-    style: {
-      marginBottom: 8
-    }
-  }, "시험 시간이 끝났습니다. 지금까지 쓴 서면을 제출하십시오."), /*#__PURE__*/React.createElement("textarea", {
-    value: answers[key] || "",
-    placeholder: "여기에 서면을 작성하세요.",
-    onChange: e => setAnswer(key, e.target.value)
-  }), /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginTop: 9
-    }
-  }, /*#__PURE__*/React.createElement(LenMeter, {
-    text: answers[key],
-    pts: cur.points || 100,
-    sec: elapsed
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "row act-grid",
-    style: {
-      marginTop: 9
-    }
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn pri",
-    onClick: submit,
-    disabled: !written
-  }, "제출 · 기록 (", written, "/", tasks.length, ")"), GRADER_URL && /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: runGrade,
-    disabled: !(answers[key] || "").trim() || grade?.running
-  }, grade?.running ? "채점 중…" : "AI 채점"), GRADER_URL && basisNote && /*#__PURE__*/React.createElement("span", {
-    className: "tag warn"
-  }, "채점 근거 부족"), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: async () => {
-      setAnswer(key, "");
-      await Store.clearDraft(`${exam.id}::${key}`);
-    }
-  }, "이 서면 비우기"))), GRADER_URL && basisNote && /*#__PURE__*/React.createElement("div", {
-    className: "muted",
-    style: {
-      margin: '6px 2px 0'
-    }
-  }, basisNote), GRADER_URL && saved && ungraded.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "card",
-    style: {
-      borderColor: 'var(--gold)'
-    }
-  }, /*#__PURE__*/React.createElement("strong", null, "제출되었습니다 — 첨삭은 아직 받지 않으셨습니다"), /*#__PURE__*/React.createElement("div", {
-    className: "muted",
-    style: {
-      margin: '6px 0 9px'
-    }
-  }, "첨삭은 서면마다 따로 받습니다. 남은 서면: ", ungraded.map(t => t.title).join(' · ')), ungraded.some(t => t.no === cur.no) ? /*#__PURE__*/React.createElement("button", {
-    className: "btn pri",
-    onClick: runGrade,
-    disabled: grade?.running
-  }, grade?.running ? "첨삭 받는 중…" : `${cur.title} 첨삭 받기`) : /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => setTab(tasks.findIndex(t => t.no === ungraded[0].no))
-  }, ungraded[0].title, "(으)로 이동")), shown && /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      justifyContent: 'space-between',
-      marginBottom: 8
-    }
-  }, /*#__PURE__*/React.createElement("strong", null, shown.at ? "지난 첨삭" : "AI 첨삭", " — ", cur.title), /*#__PURE__*/React.createElement("div", {
-    className: "row"
-  }, shown.at && /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, ymd(shown.at)), shown.score !== null && shown.score !== undefined && /*#__PURE__*/React.createElement("span", {
-    className: "tag gold"
-  }, shown.score, " / ", cur.points || 100, "점"))), !isLive && pastHere.length > 1 && /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginBottom: 8
-    }
-  }, /*#__PURE__*/React.createElement("select", {
-    className: "btn",
-    value: String(picked.at),
-    onChange: e => setPastPick(p => ({
-      ...p,
-      [key]: Number(e.target.value)
-    }))
-  }, pastHere.map((r, i) => /*#__PURE__*/React.createElement("option", {
-    key: r.at,
-    value: String(r.at)
-  }, ymd(r.at), r.score != null ? ` · ${r.score}점` : "", i === 0 ? " (최근)" : ""))), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "첨삭 ", pastHere.length, "번 받았습니다")), shown.error && /*#__PURE__*/React.createElement("div", {
-    className: "pre",
-    style: {
-      color: 'var(--no)',
-      marginBottom: 8
-    }
-  }, shown.error), /*#__PURE__*/React.createElement("div", {
-    className: "gv",
-    dangerouslySetInnerHTML: {
-      __html: renderGrade(shown.text) + (shown.running ? '<span class="gv-p">▌</span>' : '')
-    }
-  }), isLive && !shown.running && shown.score !== null && shown.score !== undefined && /*#__PURE__*/React.createElement("div", {
-    className: "muted",
-    style: {
-      marginTop: 8
-    }
-  }, "점수와 첨삭이 이 기기의 기록에 저장되었습니다 — 다음에 들어와도 그대로 보입니다.", shown.sent > 0 && ` 놓친 쟁점의 암기장 줄 ${shown.sent}개를 「모름」으로 보냈습니다.`), shown.at && !isLive && /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      marginTop: 9
-    }
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: runGrade,
-    disabled: grade?.running
-  }, grade?.running ? "첨삭 받는 중…" : "다시 첨삭 받기"))))));
+    };
+    if (err)
+        return React.createElement("div", { className: "card", style: { borderColor: 'var(--no)' } },
+            err,
+            React.createElement("div", null,
+                React.createElement("button", { className: "btn", style: { marginTop: 10 }, onClick: onBack }, "\uBAA9\uB85D\uC73C\uB85C")));
+    if (!d)
+        return React.createElement("div", { className: "card" }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026");
+    const written = tasks.filter(t => (answers[`t${t.no}`] || "").trim()).length;
+    const grade = grades[key];
+    // 지난 첨삭은 이 서면 몫만 고른다. taskNo 가 없는 옛 기록은 label 꼬리로 맞춘다.
+    const taskOf = r => r.taskNo != null
+        ? r.taskNo
+        : (tasks.find(t => String(r.label || "").endsWith(t.title)) || {}).no;
+    const pastHere = past.filter(r => taskOf(r) === cur.no);
+    const picked = pastHere.find(r => r.at === pastPick[key]) || pastHere[0] || null;
+    const isLive = !!(grade && (grade.text || grade.error || grade.running));
+    const shown = isLive
+        ? { text: grade.text, score: grade.score, error: grade.error, running: grade.running, sent: grade.sent, at: null }
+        : (picked ? { text: picked.feedback, score: picked.score, error: null, running: false, at: picked.at } : null);
+    // 아직 첨삭을 안 받은 서면 — 제출만 하고 나가면 첨삭을 한 번도 못 보던 것을 막는다
+    const gradedNos = new Set(past.map(taskOf).filter(n => n != null));
+    for (const [k, g] of Object.entries(grades))
+        if (g && g.score != null)
+            gradedNos.add(Number(k.slice(1)));
+    const ungraded = tasks.filter(t => (answers[`t${t.no}`] || "").trim() && !gradedNos.has(t.no));
+    return (React.createElement("div", null,
+        React.createElement("div", { className: "row", style: { justifyContent: 'space-between', marginBottom: 11 } },
+            React.createElement("button", { className: "btn", onClick: onBack }, "\u2190 \uBAA9\uB85D"),
+            React.createElement("div", { className: "row" },
+                timed
+                    ? React.createElement("span", { className: "tag" + (left <= 300 ? " warn" : "") }, over ? "시험 시간 종료" : "남은 시간 " + hmmss(left))
+                    : React.createElement("span", { className: "muted" },
+                        "\uACBD\uACFC ",
+                        hmmss(elapsed)),
+                React.createElement("span", { className: "muted" },
+                    "\u00B7 \uC791\uC131 ",
+                    written,
+                    "/",
+                    tasks.length),
+                timed
+                    ? React.createElement("button", { className: "btn", style: { padding: '4px 10px', fontSize: 12.5 }, onClick: () => setTimed(false) }, "\uC2DC\uAC04 \uC81C\uD55C \uB044\uAE30")
+                    : React.createElement("button", { className: "btn", style: { padding: '4px 10px', fontSize: 12.5 }, onClick: () => { setTimed(true); setElapsed(0); } },
+                        "\u23F1 \uC2DC\uD5D8 \uC2DC\uAC04 \uC7AC\uAE30 (",
+                        Math.round(limit / 60),
+                        "\uBD84)"),
+                saved && React.createElement("span", { className: "tag ok" }, "\uAE30\uB85D\uB428"))),
+        narrow &&
+            React.createElement("div", { className: "mswitch", role: "tablist" },
+                React.createElement("button", { type: "button", role: "tab", "aria-selected": mpane === "rec", className: mpane === "rec" ? "on" : "", onClick: () => switchPane("rec") }, pane === "rubric" ? "채점기준표" : pane === "comm" ? "해설" : "기록"),
+                React.createElement("button", { type: "button", role: "tab", "aria-selected": mpane === "ans", className: mpane === "ans" ? "on" : "", onClick: () => switchPane("ans") },
+                    "\uB2F5\uC548 \u00B7 ",
+                    cur.title,
+                    (answers[key] || "").trim() ? ` · ${(answers[key] || "").trim().length}자` : "")),
+        React.createElement("div", { className: "solve", ref: gridRef },
+            React.createElement("div", { className: "col", style: narrow && mpane !== "rec" ? { display: 'none' } : undefined },
+                React.createElement("div", { className: "card" },
+                    React.createElement("div", { className: "tabs", style: { marginBottom: 10 } },
+                        React.createElement("div", { className: "tab" + (pane === "record" ? " on" : ""), onClick: () => setPane("record") }, "\uAE30\uB85D"),
+                        d.rubricText &&
+                            React.createElement("div", { className: "tab" + (pane === "rubric" ? " on" : ""), onClick: () => setPane("rubric") }, "\uCC44\uC810\uAE30\uC900\uD45C"),
+                        (d.commentaries || []).length > 0 &&
+                            React.createElement("div", { className: "tab" + (pane === "comm" ? " on" : ""), onClick: () => setPane("comm") },
+                                "\uD574\uC124 (",
+                                d.commentaries.length,
+                                ")")),
+                    pane === "record" && React.createElement(React.Fragment, null,
+                        d.problemBlock &&
+                            React.createElement("div", { className: "card", style: { background: 'var(--sf2)', marginBottom: 11 } },
+                                React.createElement("div", { className: "title" }, "\uBB38\uC81C"),
+                                React.createElement(RichDoc, { docId: exam.id + ":pblock", className: "pre", text: d.problemBlock, kind: "problem" })),
+                        React.createElement(RichDoc, { docId: exam.id + ":record", className: "pre", text: d.problemText, kind: "record" })),
+                    pane === "rubric" && (d.rubricText
+                        ? React.createElement(RichDoc, { docId: exam.id + ":rubric", text: d.rubricText, kind: "rubric" })
+                        : React.createElement("div", { className: "empty" }, "\uC774 \uD68C\uCC28\uB294 \uCC44\uC810\uAE30\uC900\uD45C\uAC00 \uACF5\uAC1C\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.")),
+                    pane === "comm" && (d.commentaries || []).map((c, i) => React.createElement("div", { key: i, style: { marginBottom: 16 } },
+                        React.createElement("div", { className: "row", style: { marginBottom: 7 } },
+                            React.createElement("span", { className: "tag gold" }, c.author),
+                            React.createElement("span", { className: "muted" },
+                                c.title,
+                                " \u00B7 ",
+                                c.pageCount,
+                                "\uCABD")),
+                        React.createElement(RichDoc, { docId: exam.id + ":comm:" + i + ":" + c.author, className: "pre", text: c.text, kind: "answer" }),
+                        c.truncated &&
+                            React.createElement("div", { className: "muted", style: { marginTop: 7 } }, "\uBD84\uB7C9\uC774 \uB9CE\uC544 \uC55E\uBD80\uBD84\uB9CC \uC2E4\uC5C8\uC2B5\uB2C8\uB2E4."))))),
+            React.createElement("div", { className: "col", style: narrow && mpane !== "ans" ? { display: 'none' } : undefined },
+                React.createElement("div", { className: "card" },
+                    tasks.length > 1 &&
+                        React.createElement("div", { className: "tabs" }, tasks.map((t, i) => React.createElement("div", { key: t.no, className: "tab" + (i === tab ? " on" : ""), onClick: () => setTab(i) },
+                            t.title,
+                            t.points ? ` (${t.points}점)` : "",
+                            (answers[`t${t.no}`] || "").trim() && " ✓"))),
+                    React.createElement("div", { className: "row", style: { justifyContent: 'space-between', marginBottom: 8 } },
+                        React.createElement("strong", null,
+                            cur.title,
+                            cur.points ? ` · ${cur.points}점` : "")),
+                    timed && over && React.createElement("div", { className: "banner", style: { marginBottom: 8 } }, "\uC2DC\uD5D8 \uC2DC\uAC04\uC774 \uB05D\uB0AC\uC2B5\uB2C8\uB2E4. \uC9C0\uAE08\uAE4C\uC9C0 \uC4F4 \uC11C\uBA74\uC744 \uC81C\uCD9C\uD558\uC2ED\uC2DC\uC624."),
+                    React.createElement("textarea", { value: answers[key] || "", placeholder: "\uC5EC\uAE30\uC5D0 \uC11C\uBA74\uC744 \uC791\uC131\uD558\uC138\uC694.", onChange: e => setAnswer(key, e.target.value) }),
+                    React.createElement("div", { className: "row", style: { marginTop: 9 } },
+                        React.createElement(LenMeter, { text: answers[key], pts: cur.points || 100, sec: elapsed })),
+                    React.createElement("div", { className: "row act-grid", style: { marginTop: 9 } },
+                        React.createElement("button", { className: "btn pri", onClick: submit, disabled: !written },
+                            "\uC81C\uCD9C \u00B7 \uAE30\uB85D (",
+                            written,
+                            "/",
+                            tasks.length,
+                            ")"),
+                        GRADER_URL &&
+                            React.createElement("button", { className: "btn", onClick: runGrade, disabled: !(answers[key] || "").trim() || grade?.running }, grade?.running ? "채점 중…" : "AI 채점"),
+                        GRADER_URL && basisNote && React.createElement("span", { className: "tag warn" }, "\uCC44\uC810 \uADFC\uAC70 \uBD80\uC871"),
+                        React.createElement("button", { className: "btn", onClick: async () => {
+                                setAnswer(key, "");
+                                await Store.clearDraft(`${exam.id}::${key}`);
+                            } }, "\uC774 \uC11C\uBA74 \uBE44\uC6B0\uAE30"))),
+                GRADER_URL && basisNote &&
+                    React.createElement("div", { className: "muted", style: { margin: '6px 2px 0' } }, basisNote),
+                GRADER_URL && saved && ungraded.length > 0 &&
+                    React.createElement("div", { className: "card", style: { borderColor: 'var(--gold)' } },
+                        React.createElement("strong", null, "\uC81C\uCD9C\uB418\uC5C8\uC2B5\uB2C8\uB2E4 \u2014 \uCCA8\uC0AD\uC740 \uC544\uC9C1 \uBC1B\uC9C0 \uC54A\uC73C\uC168\uC2B5\uB2C8\uB2E4"),
+                        React.createElement("div", { className: "muted", style: { margin: '6px 0 9px' } },
+                            "\uCCA8\uC0AD\uC740 \uC11C\uBA74\uB9C8\uB2E4 \uB530\uB85C \uBC1B\uC2B5\uB2C8\uB2E4. \uB0A8\uC740 \uC11C\uBA74: ",
+                            ungraded.map(t => t.title).join(' · ')),
+                        ungraded.some(t => t.no === cur.no)
+                            ? React.createElement("button", { className: "btn pri", onClick: runGrade, disabled: grade?.running }, grade?.running ? "첨삭 받는 중…" : `${cur.title} 첨삭 받기`)
+                            : React.createElement("button", { className: "btn", onClick: () => setTab(tasks.findIndex(t => t.no === ungraded[0].no)) },
+                                ungraded[0].title,
+                                "(\uC73C)\uB85C \uC774\uB3D9")),
+                shown &&
+                    React.createElement("div", { className: "card" },
+                        React.createElement("div", { className: "row", style: { justifyContent: 'space-between', marginBottom: 8 } },
+                            React.createElement("strong", null,
+                                shown.at ? "지난 첨삭" : "AI 첨삭",
+                                " \u2014 ",
+                                cur.title),
+                            React.createElement("div", { className: "row" },
+                                shown.at && React.createElement("span", { className: "muted" }, ymd(shown.at)),
+                                shown.score !== null && shown.score !== undefined &&
+                                    React.createElement("span", { className: "tag gold" },
+                                        shown.score,
+                                        " / ",
+                                        cur.points || 100,
+                                        "\uC810"))),
+                        !isLive && pastHere.length > 1 &&
+                            React.createElement("div", { className: "row", style: { marginBottom: 8 } },
+                                React.createElement("select", { className: "btn", value: String(picked.at), onChange: e => setPastPick(p => ({ ...p, [key]: Number(e.target.value) })) }, pastHere.map((r, i) => React.createElement("option", { key: r.at, value: String(r.at) },
+                                    ymd(r.at),
+                                    r.score != null ? ` · ${r.score}점` : "",
+                                    i === 0 ? " (최근)" : ""))),
+                                React.createElement("span", { className: "muted" },
+                                    "\uCCA8\uC0AD ",
+                                    pastHere.length,
+                                    "\uBC88 \uBC1B\uC558\uC2B5\uB2C8\uB2E4")),
+                        shown.error &&
+                            React.createElement("div", { className: "pre", style: { color: 'var(--no)', marginBottom: 8 } }, shown.error),
+                        React.createElement("div", { className: "gv", dangerouslySetInnerHTML: { __html: renderGrade(shown.text) + (shown.running ? '<span class="gv-p">▌</span>' : '') } }),
+                        isLive && !shown.running && shown.score !== null && shown.score !== undefined &&
+                            React.createElement("div", { className: "muted", style: { marginTop: 8 } },
+                                "\uC810\uC218\uC640 \uCCA8\uC0AD\uC774 \uC774 \uAE30\uAE30\uC758 \uAE30\uB85D\uC5D0 \uC800\uC7A5\uB418\uC5C8\uC2B5\uB2C8\uB2E4 \u2014 \uB2E4\uC74C\uC5D0 \uB4E4\uC5B4\uC640\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC785\uB2C8\uB2E4.",
+                                shown.sent > 0 && ` 놓친 쟁점의 암기장 줄 ${shown.sent}개를 「모름」으로 보냈습니다.`),
+                        shown.at && !isLive &&
+                            React.createElement("div", { className: "row", style: { marginTop: 9 } },
+                                React.createElement("button", { className: "btn", onClick: runGrade, disabled: grade?.running }, grade?.running ? "첨삭 받는 중…" : "다시 첨삭 받기")))))));
 }
-
+/* ── 답안 이력 ───────────────────────────────────────── */
+const hm = s => { s = s || 0; return `${Math.floor(s / 60)}분 ${s % 60}초`; };
+function History({ subject, onOpen }) {
+    const [recs, setRecs] = useState(null);
+    const [byId, setById] = useState(null); // 회차 id → 목록 항목(다시 풀기에 회차 이름·쟁점을 넘긴다)
+    const [tick, setTick] = useState(0);
+    useEffect(() => { const h = () => setTick(t => t + 1); window.addEventListener('lawhub-sync', h); return () => window.removeEventListener('lawhub-sync', h); }, []);
+    useEffect(() => {
+        let live = true;
+        getJSON(`data/${encodeURIComponent(subject)}/index.json`)
+            .then(d => { if (live)
+            setById(Object.fromEntries((d.exams || []).map(e => [e.id, e]))); }).catch(() => { });
+        return () => { live = false; };
+    }, [subject]);
+    useEffect(() => {
+        let live = true;
+        Store.getRecords({ subject, mode: 'record' }).then(rs => { if (live)
+            setRecs(rs || []); }).catch(() => { if (live)
+            setRecs([]); });
+        return () => { live = false; };
+    }, [subject, tick]);
+    if (!recs)
+        return React.createElement("div", { className: "card" }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026");
+    if (!recs.length)
+        return React.createElement("div", { className: "empty" }, "\uC544\uC9C1 \uC81C\uCD9C\uD558\uAC70\uB098 \uCCA8\uC0AD\uBC1B\uC740 \uC11C\uBA74\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
+    const del = async (at) => { if (!confirm("이 기록을 지울까요?"))
+        return; await Store.deleteRecord(at); setRecs(r => r.filter(x => x.at !== at)); };
+    return (React.createElement("div", null,
+        React.createElement("div", { className: "muted", style: { margin: '0 2px 10px' } },
+            "\uC81C\uCD9C ",
+            recs.filter(r => !r.feedback).length,
+            "\uAC74 \u00B7 AI \uCCA8\uC0AD ",
+            recs.filter(r => r.feedback).length,
+            "\uAC74 \u00B7 \uCD5C\uADFC \uAC83\uC774 \uC704"),
+        recs.map(a => {
+            const chars = a.chars != null ? a.chars : (a.text || "").length;
+            return (React.createElement("div", { key: a.at, className: "card" },
+                React.createElement("div", { className: "row", style: { justifyContent: 'space-between', marginBottom: 6 } },
+                    React.createElement("div", { className: "row" },
+                        React.createElement("b", null, a.label || a.examId),
+                        a.feedback
+                            ? React.createElement("span", { className: "tag gold" },
+                                "AI \uCCA8\uC0AD",
+                                a.score != null ? ` ${a.score}/${a.maxScore || 100}점` : "")
+                            : React.createElement("span", { className: "tag" }, "\uC81C\uCD9C")),
+                    React.createElement("div", { className: "muted" },
+                        ymd(a.at),
+                        " ",
+                        new Date(a.at).toTimeString().slice(0, 5))),
+                React.createElement("div", { className: "row", style: { marginBottom: 8 } },
+                    React.createElement("span", { className: "muted" },
+                        chars.toLocaleString(),
+                        "\uC790"),
+                    React.createElement("span", { className: "muted" },
+                        "\u00B7 ",
+                        hm(a.seconds))),
+                a.feedback &&
+                    React.createElement("details", { style: { marginBottom: 8 } },
+                        React.createElement("summary", { className: "muted", style: { cursor: 'pointer' } }, "\uCCA8\uC0AD \uBCF4\uAE30"),
+                        React.createElement("div", { className: "gv", style: { marginTop: 10 }, dangerouslySetInnerHTML: { __html: renderGrade(a.feedback) } })),
+                React.createElement("details", null,
+                    React.createElement("summary", { className: "muted", style: { cursor: 'pointer' } }, "\uC11C\uBA74 \uC804\uBB38 \uBCF4\uAE30"),
+                    React.createElement("div", { className: "pre", style: { marginTop: 10, padding: 12, background: 'var(--sf2)', borderRadius: 8 } }, a.text)),
+                React.createElement("div", { className: "row", style: { marginTop: 10 } },
+                    a.examId && React.createElement("button", { className: "btn", onClick: () => { window.scrollTo(0, 0); onOpen((byId || {})[a.examId] || { id: a.examId }); } }, "\uB2E4\uC2DC \uD480\uAE30"),
+                    React.createElement("button", { className: "btn", onClick: () => del(a.at) }, "\uC0AD\uC81C"))));
+        })));
+}
+/* ── 진도 ───────────────────────────────────────────── */
+// 서면 이름에서 괄호 부분을 떼어 종류로 묶는다 — 「변론요지서(피고인 김갑동)」 → 변론요지서
+const docKind = t => String(t || "").replace(/\s*[\(（].*$/, "").replace(/\s+/g, "").trim() || "기타";
+function Stats({ subject, onOpen }) {
+    const [idx, setIdx] = useState(null);
+    const [prog, setProg] = useState({});
+    const [recs, setRecs] = useState([]);
+    const [tick, setTick] = useState(0);
+    useEffect(() => { const h = () => setTick(t => t + 1); window.addEventListener('lawhub-sync', h); return () => window.removeEventListener('lawhub-sync', h); }, []);
+    useEffect(() => {
+        let live = true;
+        getJSON(`data/${encodeURIComponent(subject)}/index.json`).then(d => { if (live)
+            setIdx(d.exams || []); }).catch(() => { if (live)
+            setIdx([]); });
+        return () => { live = false; };
+    }, [subject]);
+    useEffect(() => {
+        let live = true;
+        Store.getProgress(subject, 1).then(p => { if (live)
+            setProg(p || {}); });
+        Store.getRecords({ subject, mode: 'record' }).then(rs => { if (live)
+            setRecs(rs || []); }).catch(() => { });
+        return () => { live = false; };
+    }, [subject, tick]);
+    if (!idx)
+        return React.createElement("div", { className: "card" }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026");
+    const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+    // 푼 것 = 제출했거나 첨삭을 받은 회차
+    const doneIds = new Set([...Object.keys(prog).filter(k => prog[k] && prog[k].done), ...recs.map(r => r.examId).filter(Boolean)]);
+    const bars = ["변시", "모의"].map(k => { const all = idx.filter(e => e.kind === k); return [k === "변시" ? "변호사시험" : "모의고사", all.filter(e => doneIds.has(e.id)).length, all.length]; }).filter(b => b[2] > 0);
+    // 서면 종류별 — 그 종류를 낸(첨삭받은) 회차 수 / 출제된 회차 수
+    const kinds = {};
+    for (const e of idx)
+        for (const t of (e.tasks || [])) {
+            const k = docKind(t.title);
+            (kinds[k] = kinds[k] || { all: new Set(), done: new Set() }).all.add(e.id);
+        }
+    for (const r of recs) {
+        if (!r.examId)
+            continue;
+        const e = idx.find(x => x.id === r.examId);
+        if (!e)
+            continue;
+        const ts = r.feedback
+            ? (e.tasks || []).filter(t => r.taskNo != null ? t.no === r.taskNo : String(r.label || "").endsWith(t.title))
+            : (e.tasks || []).filter(t => String(r.text || "").includes(`【${t.title}】`));
+        for (const t of ts) {
+            const k = docKind(t.title);
+            kinds[k] && kinds[k].done.add(e.id);
+        }
+    }
+    const kindRows = Object.entries(kinds).map(([k, v]) => [k, v.done.size, v.all.size]).sort((a, b) => b[2] - a[2]).slice(0, 14);
+    const subs = recs.filter(r => !r.feedback);
+    const subKey = new Set(subs.map(r => r.examId));
+    const counted = recs.filter(r => !r.feedback || !subKey.has(r.examId));
+    const sec = counted.reduce((s, r) => s + (r.seconds || 0), 0);
+    const graded = recs.filter(r => r.feedback && r.score != null && r.maxScore);
+    const avgPct = graded.length ? Math.round(graded.reduce((s, r) => s + r.score / r.maxScore, 0) / graded.length * 100) : null;
+    // 목록과 같은 순서(최근 회부터) — 파일 순서는 「1회, 10회, 11회…」 글자 순이다
+    const untouched = idx.filter(e => e.kind === "변시" && !doneIds.has(e.id))
+        .sort((a, b) => (parseInt(b.year) || 0) - (parseInt(a.year) || 0) || (parseInt(b.round) || 0) - (parseInt(a.round) || 0));
+    return (React.createElement("div", null,
+        React.createElement("div", { className: "grid2" },
+            React.createElement("div", { className: "card" },
+                React.createElement("div", { className: "title" }, "\uC9C4\uB3C4"),
+                bars.map(([l, dn, t]) => React.createElement("div", { key: l, style: { marginBottom: 11 } },
+                    React.createElement("div", { className: "row", style: { justifyContent: 'space-between', marginBottom: 5 } },
+                        React.createElement("span", null, l),
+                        React.createElement("span", { className: "muted" },
+                            dn,
+                            "/",
+                            t,
+                            " (",
+                            pct(dn, t),
+                            "%)")),
+                    React.createElement("div", { className: "bar" },
+                        React.createElement("i", { style: { width: pct(dn, t) + "%" } }))))),
+            React.createElement("div", { className: "card" },
+                React.createElement("div", { className: "title" }, "\uB204\uC801"),
+                React.createElement("div", { className: "kv" },
+                    React.createElement("b", null, "\uC81C\uCD9C"),
+                    React.createElement("span", null,
+                        subs.length,
+                        "\uAC74")),
+                React.createElement("div", { className: "kv" },
+                    React.createElement("b", null, "AI \uCCA8\uC0AD"),
+                    React.createElement("span", null,
+                        graded.length,
+                        "\uAC74",
+                        avgPct != null ? ` · 평균 ${avgPct}%` : "")),
+                React.createElement("div", { className: "kv", style: { borderBottom: 'none' } },
+                    React.createElement("b", null, "\uCD1D \uC791\uC131 \uC2DC\uAC04"),
+                    React.createElement("span", null,
+                        Math.floor(sec / 3600),
+                        "\uC2DC\uAC04 ",
+                        Math.floor(sec % 3600 / 60),
+                        "\uBD84")))),
+        React.createElement("div", { className: "card" },
+            React.createElement("div", { className: "title" },
+                "\uC11C\uBA74 \uC885\uB958\uBCC4 ",
+                React.createElement("span", { className: "muted", style: { fontWeight: 400 } }, "\u2014 \uB0B8 \uD68C\uCC28 / \uCD9C\uC81C \uD68C\uCC28")),
+            kindRows.map(([k, dn, t]) => React.createElement("div", { key: k, style: { marginBottom: 9 } },
+                React.createElement("div", { className: "row", style: { justifyContent: 'space-between', marginBottom: 4 } },
+                    React.createElement("span", { style: { fontSize: 13.5 } }, k),
+                    React.createElement("span", { className: "muted" },
+                        dn,
+                        "/",
+                        t)),
+                React.createElement("div", { className: "bar" },
+                    React.createElement("i", { style: { width: pct(dn, t) + "%", background: dn === 0 ? "var(--no)" : "var(--gold)" } }))))),
+        graded.length > 0 &&
+            React.createElement("div", { className: "card" },
+                React.createElement("div", { className: "title" }, "\uCD5C\uADFC \uCCA8\uC0AD \uC810\uC218"),
+                graded.slice(0, 10).map(r => React.createElement("div", { key: r.at, className: "kv" },
+                    React.createElement("b", null, ymd(r.at)),
+                    React.createElement("span", null,
+                        r.label,
+                        " \u00B7 ",
+                        r.score,
+                        "/",
+                        r.maxScore,
+                        "\uC810 (",
+                        pct(r.score, r.maxScore),
+                        "%)")))),
+        untouched.length > 0 &&
+            React.createElement("div", { className: "card" },
+                React.createElement("div", { className: "title" },
+                    "\uC544\uC9C1 \uC548 \uD47C \uBCC0\uC2DC \uD68C\uCC28 ",
+                    React.createElement("span", { className: "muted", style: { fontWeight: 400 } }, "\u2014 \uB204\uB974\uBA74 \uBC14\uB85C \uD480\uAE30")),
+                React.createElement("div", { className: "row" }, untouched.map(e => React.createElement("span", { key: e.id, className: "tag click", onClick: () => { window.scrollTo(0, 0); onOpen(e); } }, e.label))))));
+}
 /* ── 앱 ─────────────────────────────────────────────── */
 function App() {
-  // Store.getUser()는 로그인 전에도 null을 준다. "아직 안 읽음"과 구분하려면
-  // 준비 플래그가 따로 있어야 한다 — 없으면 로그인 안내가 못 뜨고 계속 로딩이다.
-  const [ready, setReady] = useState(false);
-  const [uid, setUid] = useState(null);
-  const [subject, setSubject] = useState(() => INCOMING_SUBJECT || localStorage.getItem('record_subject') || SUBJECTS[0]);
-  // 목록에서 고르면 index.json 항목이 오지만, 링크로 들어오면 id 만 안다 — Solve 는 id 로 파일을 받으므로 충분하다
-  const [exam, setExam] = useState(() => INCOMING_SUBJECT ? {
-    id: INCOMING_EXAM
-  } : null);
-  const back = () => {
-    setExam(null);
-    // 뒤로 간 뒤 새로고침하면 다시 그 회차가 열리지 않게 주소의 ?exam= 을 지운다
-    if (location.search) history.replaceState(null, '', location.pathname + location.hash);
-    // 폰 뒤로용으로 넣어 둔 칸을 되감은 뒤에도 한 번 더 지운다(되감기는 비동기라 앞 칸 주소에 ?exam= 이 남는다)
-    setTimeout(() => {
-      if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
-    }, 120);
-  };
-  useBack(!!exam, back); // 폰 뒤로: 회차 풀이 → 목록. 앱 안 「← 목록」과 같은 길.
-  const [theme, setTheme] = useState(() => document.documentElement.getAttribute('data-theme'));
-  useEffect(() => {
-    Store.init({}).then(() => {
-      setUid(Store.getUser());
-      setReady(true);
-    }).catch(() => setReady(true));
-  }, []);
-  useEffect(() => {
-    localStorage.setItem('record_subject', subject);
-  }, [subject]);
-  // 화면 설정 창(/prefs.js)에서 화면을 바꾸면 따라간다
-  useEffect(() => {
-    const h = e => setTheme(e.detail === 'dark' ? 'dark' : 'light');
-    window.addEventListener('law-theme', h);
-    return () => window.removeEventListener('law-theme', h);
-  }, []);
-  const toggleTheme = () => {
-    const t = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', t);
-    localStorage.setItem('cp_theme', t);
-    setTheme(t);
-  };
-  if (!ready) return /*#__PURE__*/React.createElement("div", {
-    className: "empty"
-  }, "불러오는 중…");
-  if (!uid) return /*#__PURE__*/React.createElement("div", {
-    className: "wrap"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "card",
-    style: {
-      marginTop: 60,
-      textAlign: 'center'
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "title"
-  }, "허브에서 로그인해 주세요"), /*#__PURE__*/React.createElement("div", {
-    className: "muted",
-    style: {
-      marginBottom: 12
-    }
-  }, "네 앱이 같은 사용자 ID를 씁니다."), /*#__PURE__*/React.createElement("a", {
-    className: "btn pri",
-    href: "/"
-  }, "허브로 이동")));
-  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    className: "hd"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "기록형 연습"), /*#__PURE__*/React.createElement("div", {
-    className: "sub"
-  }, subject, " · 변호사시험 · 법전협 모의고사")), /*#__PURE__*/React.createElement("div", {
-    className: "row"
-  }, /*#__PURE__*/React.createElement("select", {
-    className: "btn",
-    value: subject,
-    onChange: e => {
-      setSubject(e.target.value);
-      setExam(null);
-    }
-  }, SUBJECTS.map(s => /*#__PURE__*/React.createElement("option", {
-    key: s,
-    value: s
-  }, s))), /*#__PURE__*/React.createElement("button", {
-    className: "btn ghost",
-    title: "화면 설정 · 글자 크기·화면·자료 미리 받기",
-    style: {
-      fontWeight: 700
-    },
-    onClick: () => window.LawPrefs && window.LawPrefs.open()
-  }, "가"), /*#__PURE__*/React.createElement("button", {
-    className: "btn ghost",
-    onClick: toggleTheme
-  }, theme === 'dark' ? '☀' : '🌙'), /*#__PURE__*/React.createElement("a", {
-    className: "btn ghost",
-    href: "/",
-    title: "다른 앱 고르기"
-  }, "◀ 앱"))), /*#__PURE__*/React.createElement("div", {
-    className: "wrap" + (exam ? " wide" : "")
-  }, exam ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Solve, {
-    subject: subject,
-    exam: exam,
-    onBack: back
-  }), /*#__PURE__*/React.createElement(ToTop, null)) : /*#__PURE__*/React.createElement(List, {
-    subject: subject,
-    onOpen: setExam
-  })));
+    // Store.getUser()는 로그인 전에도 null을 준다. "아직 안 읽음"과 구분하려면
+    // 준비 플래그가 따로 있어야 한다 — 없으면 로그인 안내가 못 뜨고 계속 로딩이다.
+    const [ready, setReady] = useState(false);
+    const [uid, setUid] = useState(null);
+    const [subject, setSubject] = useState(() => INCOMING_SUBJECT || localStorage.getItem('record_subject') || SUBJECTS[0]);
+    // 목록에서 고르면 index.json 항목이 오지만, 링크로 들어오면 id 만 안다 — Solve 는 id 로 파일을 받으므로 충분하다
+    const [exam, setExam] = useState(() => INCOMING_SUBJECT ? { id: INCOMING_EXAM } : null);
+    // 목록 · 답안 이력 · 진도 — 전에는 기록형에 이력·진도 화면이 없어 낸 서면을 다시 볼 곳이 없었다(2026-12-18)
+    const [view, setView] = useState("list");
+    useBack(!exam && view !== "list", () => { setView("list"); window.scrollTo(0, 0); });
+    const back = () => {
+        setExam(null);
+        // 뒤로 간 뒤 새로고침하면 다시 그 회차가 열리지 않게 주소의 ?exam= 을 지운다
+        if (location.search)
+            history.replaceState(null, '', location.pathname + location.hash);
+        // 폰 뒤로용으로 넣어 둔 칸을 되감은 뒤에도 한 번 더 지운다(되감기는 비동기라 앞 칸 주소에 ?exam= 이 남는다)
+        setTimeout(() => { if (location.search)
+            history.replaceState(history.state, '', location.pathname + location.hash); }, 120);
+    };
+    useBack(!!exam, back); // 폰 뒤로: 회차 풀이 → 목록. 앱 안 「← 목록」과 같은 길.
+    const [theme, setTheme] = useState(() => document.documentElement.getAttribute('data-theme'));
+    useEffect(() => {
+        Store.init({}).then(() => { setUid(Store.getUser()); setReady(true); })
+            .catch(() => setReady(true));
+    }, []);
+    useEffect(() => { localStorage.setItem('record_subject', subject); }, [subject]);
+    // 화면 설정 창(/prefs.js)에서 화면을 바꾸면 따라간다
+    useEffect(() => { const h = e => setTheme(e.detail === 'dark' ? 'dark' : 'light'); window.addEventListener('law-theme', h); return () => window.removeEventListener('law-theme', h); }, []);
+    const toggleTheme = () => {
+        const t = theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+        localStorage.setItem('cp_theme', t);
+        setTheme(t);
+    };
+    if (!ready)
+        return React.createElement("div", { className: "empty" }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026");
+    if (!uid)
+        return (React.createElement("div", { className: "wrap" },
+            React.createElement("div", { className: "card", style: { marginTop: 60, textAlign: 'center' } },
+                React.createElement("div", { className: "title" }, "\uD5C8\uBE0C\uC5D0\uC11C \uB85C\uADF8\uC778\uD574 \uC8FC\uC138\uC694"),
+                React.createElement("div", { className: "muted", style: { marginBottom: 12 } }, "\uB124 \uC571\uC774 \uAC19\uC740 \uC0AC\uC6A9\uC790 ID\uB97C \uC501\uB2C8\uB2E4."),
+                React.createElement("a", { className: "btn pri", href: "/" }, "\uD5C8\uBE0C\uB85C \uC774\uB3D9"))));
+    return (React.createElement("div", null,
+        React.createElement("div", { className: "hd" },
+            React.createElement("div", null,
+                React.createElement("h1", null, "\uAE30\uB85D\uD615 \uC5F0\uC2B5"),
+                React.createElement("div", { className: "sub" },
+                    subject,
+                    " \u00B7 \uBCC0\uD638\uC0AC\uC2DC\uD5D8 \u00B7 \uBC95\uC804\uD611 \uBAA8\uC758\uACE0\uC0AC")),
+            React.createElement("div", { className: "row" },
+                React.createElement("select", { className: "btn", value: subject, onChange: e => { setSubject(e.target.value); setExam(null); setView("list"); } }, SUBJECTS.map(s => React.createElement("option", { key: s, value: s }, s))),
+                React.createElement("button", { className: "btn ghost", title: "\uD654\uBA74 \uC124\uC815 \u00B7 \uAE00\uC790 \uD06C\uAE30\u00B7\uD654\uBA74\u00B7\uC790\uB8CC \uBBF8\uB9AC \uBC1B\uAE30", style: { fontWeight: 700 }, onClick: () => window.LawPrefs && window.LawPrefs.open() }, "\uAC00"),
+                React.createElement("button", { className: "btn ghost", onClick: toggleTheme }, theme === 'dark' ? '☀' : '🌙'),
+                React.createElement("a", { className: "btn ghost", href: "/", title: "\uB2E4\uB978 \uC571 \uACE0\uB974\uAE30" }, "\u25C0 \uC571"))),
+        React.createElement("div", { className: "wrap" + (exam ? " wide" : "") },
+            !exam &&
+                React.createElement("div", { className: "tabs" }, [["list", "문제 풀기"], ["history", "답안 이력"], ["stats", "진도"]].map(([k, l]) => React.createElement("div", { key: k, className: "tab" + (view === k ? " on" : ""), onClick: () => { setView(k); window.scrollTo(0, 0); } }, l))),
+            exam
+                ? React.createElement(React.Fragment, null,
+                    React.createElement(Solve, { subject: subject, exam: exam, onBack: back }),
+                    React.createElement(ToTop, null))
+                : view === "history" ? React.createElement(History, { subject: subject, onOpen: setExam })
+                    : view === "stats" ? React.createElement(Stats, { subject: subject, onOpen: setExam })
+                        : React.createElement(List, { subject: subject, onOpen: setExam }))));
 }
-ReactDOM.createRoot(document.getElementById('root')).render( /*#__PURE__*/React.createElement(App, null));
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App, null));
 </script>
 <script>
 // 오프라인 대응. 답안 초안은 IndexedDB 에 있으니 껍데기와 문제 데이터만 살려 두면

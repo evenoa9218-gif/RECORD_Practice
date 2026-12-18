@@ -172,6 +172,24 @@ textarea:focus{outline:none;border-color:var(--gold)}
 /* 폰·좁은 화면: 오른쪽 아래에 늘 떠 있는 의견·「법」 단추(바닥에서 14~102px)가 맨 끝 줄(답안 아래 단추 등)을 덮어
    더 내려 비킬 수 없었다 — 끝 여백을 둔다(2026-12-18). 넓은 화면은 칸마다 따로 굴러서 여기 해당 없음 */
 @media(max-width:900px){ .wrap,.wrap.wide{padding-bottom:112px} }
+/* 폰 풀이 화면의 「기록 / 답안」 판 바꾸기 줄 — 맨 위에 붙는다. 머리 줄은 이때 붙박지 않는다(2026-12-18) */
+.mswitch{position:sticky;top:0;z-index:25;display:flex;gap:6px;padding:6px;margin:0 0 10px;
+  background:var(--sf);border:1px solid var(--bd);border-radius:12px}
+.mswitch button{flex:1 1 0;min-width:0;min-height:40px;border-radius:8px;border:1px solid var(--bd2);background:var(--sf2);
+  color:var(--tx2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.mswitch button.on{background:var(--gold);border-color:var(--gold);color:#fff}
+@media(max-width:900px){ body.solving .hd{position:static} }
+/* 답안 이력·진도 화면 */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid2>.card{margin-bottom:0}
+.grid2{margin-bottom:12px}
+@media(max-width:700px){ .grid2{grid-template-columns:1fr} }
+.bar{height:6px;background:var(--sf2);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--gold)}
+.kv{display:flex;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--bd2)}
+.kv b{color:var(--tx2);font-weight:500;min-width:74px}
+@media (pointer:coarse){ .tab{min-height:44px;display:flex;align-items:center} }
 </style>
 </head>
 <body>
@@ -236,6 +254,22 @@ function recLimit(subject, tasks){
 function useBack(active, onBack) {
   const r = useRef(onBack); r.current = onBack;
   useEffect(() => { if (!active) return; return BackNav.push(() => r.current()); }, [!!active]);
+}
+// 폰·좁은 화면(≤900px)인가 — 이 폭에서는 기록과 답안을 한 칸씩 바꿔 가며 본다
+const NARROW_Q = '(max-width:900px)';
+function useNarrow(){
+  const [n,setN] = useState(()=>window.matchMedia ? window.matchMedia(NARROW_Q).matches : false);
+  useEffect(()=>{ if(!window.matchMedia) return; const m=window.matchMedia(NARROW_Q);
+    const h=()=>setN(m.matches); h(); m.addEventListener ? m.addEventListener('change',h) : m.addListener(h);
+    return ()=>{ m.removeEventListener ? m.removeEventListener('change',h) : m.removeListener(h); }; },[]);
+  return n;
+}
+// 목록의 쟁점 태그 — 풀기 전에 답(쟁점)이 보이지 않게 기본은 숨긴다. 켜 두면 이 기기에서 계속 보인다(2026-12-18)
+const SHOW_ISSUES_KEY = 'rp_show_issues';
+function useShowIssues(){
+  const [v,setV] = useState(()=>{ try{ return localStorage.getItem(SHOW_ISSUES_KEY)==='1'; }catch(e){ return false; } });
+  const set = on=>{ setV(on); try{ localStorage.setItem(SHOW_ISSUES_KEY, on?'1':'0'); }catch(e){} };
+  return [v,set];
 }
 
 const SUBJECTS = ["공법","민사법","형사법"];
@@ -443,6 +477,7 @@ function List({subject, onOpen}){
   const [done,setDone] = useState({});
   const [fb,setFb] = useState({});          // 회차 id → 저장된 첨삭 수
   const [onlyFb,setOnlyFb] = useState(false);
+  const [showIssues,setShowIssues] = useShowIssues();
   // 참고자료 — 회차에 붙일 수 없는 해설·정리(사이트에 기록이 없는 해의 핵심정리, 서면별 기재사항 정리).
   // 과목 폴더의 refs.json 에 있고, 없으면 칸 자체가 안 보인다.
   const [refs,setRefs] = useState([]);
@@ -531,8 +566,10 @@ function List({subject, onOpen}){
                 <option key={i.id} value={i.id}>{i.label} ({i.examCount})</option>)}
             </select>
             {issue && <button className="btn" onClick={()=>setIssue("")}>필터 해제</button>}
+            <span className={"tag click"+(showIssues?" on":"")} onClick={()=>setShowIssues(!showIssues)}>
+              {showIssues ? "쟁점 보이는 중" : "쟁점 숨김"}</span>
             <span className="muted">
-              쟁점 있는 회차 {tagged}개 (해설·채점기준표 기준)</span>
+              쟁점 있는 회차 {tagged}개 (해설·채점기준표 기준){!showIssues && " · 풀기 전에 답이 보이지 않게 기본은 숨깁니다"}</span>
           </div>}
       </div>
 
@@ -572,13 +609,17 @@ function List({subject, onOpen}){
               : <span className="muted">작성할 서면을 자동으로 찾지 못했습니다 — 기록에서 확인하세요</span>}
             <span className="muted">· 기록 {Math.round(e.chars/1000)}천자</span>
           </div>
-          {(e.issueIds||[]).length>0 &&
-            <div className="row" style={{marginTop:6}}>
-              {e.issueIds.slice(0,6).map(i=>
-                <span key={i} className={"tag"+(i===issue?" on":"")}>{label[i]||i}</span>)}
-              {e.issueIds.length>6 &&
-                <span className="muted">외 {e.issueIds.length-6}개</span>}
-            </div>}
+          {(e.issueIds||[]).length>0 && (showIssues
+            ? <div className="row" style={{marginTop:6}}>
+                {e.issueIds.slice(0,6).map(i=>
+                  <span key={i} className={"tag"+(i===issue?" on":"")}>{label[i]||i}</span>)}
+                {e.issueIds.length>6 &&
+                  <span className="muted">외 {e.issueIds.length-6}개</span>}
+              </div>
+            : <div className="row" style={{marginTop:6}}>
+                {issue && e.issueIds.includes(issue) && <span className="tag on">{label[issue]||issue}</span>}
+                <span className="muted">{issue ? `외 쟁점 ${e.issueIds.length-1}개` : `쟁점 ${e.issueIds.length}개`}</span>
+              </div>)}
         </div>)}
       {!exams.length && <div className="empty">해당하는 회차가 없습니다.</div>}
     </div>
@@ -616,6 +657,21 @@ function Solve({subject, exam, onBack}){
   // 없어서 회차를 나가는 순간 사라졌다. 들어올 때 다시 읽어 온다.
   const [past,setPast] = useState([]);       // 이 회차에 저장된 지난 첨삭(최신순)
   const [pastPick,setPastPick] = useState({});  // 서면 키 → 보고 있는 지난 첨삭의 at
+  // 폰(≤900px): 기록과 답안이 한 줄로 쌓이면 수만 자 기록 끝까지 내려가야 답안 칸이 나왔다.
+  // 맨 위 「기록 / 답안」 줄로 판을 바꾸고, 판마다 보던 자리를 기억한다(2026-12-18)
+  const narrow = useNarrow();
+  const [mpane,setMpane] = useState("rec");
+  const paneY = useRef({});
+  const gridRef = useRef(null);
+  useEffect(()=>{ document.body.classList.add('solving'); return ()=>document.body.classList.remove('solving'); },[]);
+  const switchPane = to=>{
+    if(to===mpane) return;
+    paneY.current[mpane] = window.scrollY;
+    setMpane(to);
+    const top = gridRef.current ? gridRef.current.getBoundingClientRect().top + window.scrollY - 56 : 0;
+    const y = paneY.current[to];
+    requestAnimationFrame(()=>window.scrollTo(0, y!=null ? y : Math.max(0, Math.min(window.scrollY, top))));
+  };
 
   // 과제를 못 뽑은 회차도 답안칸 하나로는 쓸 수 있어야 한다.
   const tasks = (d?.tasks?.length ? d.tasks : [{no:1,title:"답안",points:null}]);
@@ -816,9 +872,17 @@ function Solve({subject, exam, onBack}){
         </div>
       </div>
 
-      <div className="solve">
+      {narrow &&
+        <div className="mswitch" role="tablist">
+          <button type="button" role="tab" aria-selected={mpane==="rec"} className={mpane==="rec"?"on":""}
+            onClick={()=>switchPane("rec")}>{pane==="rubric"?"채점기준표":pane==="comm"?"해설":"기록"}</button>
+          <button type="button" role="tab" aria-selected={mpane==="ans"} className={mpane==="ans"?"on":""}
+            onClick={()=>switchPane("ans")}>답안 · {cur.title}{(answers[key]||"").trim()?` · ${(answers[key]||"").trim().length}자`:""}</button>
+        </div>}
+
+      <div className="solve" ref={gridRef}>
         {/* 왼쪽: 기록 */}
-        <div className="col">
+        <div className="col" style={narrow && mpane!=="rec" ? {display:'none'} : undefined}>
           <div className="card">
             <div className="tabs" style={{marginBottom:10}}>
               <div className={"tab"+(pane==="record"?" on":"")} onClick={()=>setPane("record")}>기록</div>
@@ -854,7 +918,7 @@ function Solve({subject, exam, onBack}){
         </div>
 
         {/* 오른쪽: 답안 */}
-        <div className="col">
+        <div className="col" style={narrow && mpane!=="ans" ? {display:'none'} : undefined}>
           <div className="card">
             {tasks.length>1 &&
               <div className="tabs">
@@ -946,6 +1010,150 @@ function Solve({subject, exam, onBack}){
   );
 }
 
+/* ── 답안 이력 ───────────────────────────────────────── */
+const hm = s => { s=s||0; return `${Math.floor(s/60)}분 ${s%60}초`; };
+function History({subject, onOpen}){
+  const [recs,setRecs] = useState(null);
+  const [byId,setById] = useState(null);   // 회차 id → 목록 항목(다시 풀기에 회차 이름·쟁점을 넘긴다)
+  const [tick,setTick] = useState(0);
+  useEffect(()=>{ const h=()=>setTick(t=>t+1); window.addEventListener('lawhub-sync',h); return ()=>window.removeEventListener('lawhub-sync',h); },[]);
+  useEffect(()=>{
+    let live = true;
+    getJSON(`data/${encodeURIComponent(subject)}/index.json`)
+      .then(d=>{ if(live) setById(Object.fromEntries((d.exams||[]).map(e=>[e.id,e]))); }).catch(()=>{});
+    return ()=>{ live = false; };
+  },[subject]);
+  useEffect(()=>{
+    let live = true;
+    Store.getRecords({subject, mode:'record'}).then(rs=>{ if(live) setRecs(rs||[]); }).catch(()=>{ if(live) setRecs([]); });
+    return ()=>{ live = false; };
+  },[subject, tick]);
+  if(!recs) return <div className="card">불러오는 중…</div>;
+  if(!recs.length) return <div className="empty">아직 제출하거나 첨삭받은 서면이 없습니다.</div>;
+  const del = async at=>{ if(!confirm("이 기록을 지울까요?")) return; await Store.deleteRecord(at); setRecs(r=>r.filter(x=>x.at!==at)); };
+  return (
+    <div>
+      <div className="muted" style={{margin:'0 2px 10px'}}>
+        제출 {recs.filter(r=>!r.feedback).length}건 · AI 첨삭 {recs.filter(r=>r.feedback).length}건 · 최근 것이 위</div>
+      {recs.map(a=>{
+        const chars = a.chars != null ? a.chars : (a.text||"").length;
+        return (
+        <div key={a.at} className="card">
+          <div className="row" style={{justifyContent:'space-between',marginBottom:6}}>
+            <div className="row"><b>{a.label||a.examId}</b>
+              {a.feedback
+                ? <span className="tag gold">AI 첨삭{a.score!=null?` ${a.score}/${a.maxScore||100}점`:""}</span>
+                : <span className="tag">제출</span>}</div>
+            <div className="muted">{ymd(a.at)} {new Date(a.at).toTimeString().slice(0,5)}</div>
+          </div>
+          <div className="row" style={{marginBottom:8}}>
+            <span className="muted">{chars.toLocaleString()}자</span>
+            <span className="muted">· {hm(a.seconds)}</span>
+          </div>
+          {a.feedback &&
+            <details style={{marginBottom:8}}><summary className="muted" style={{cursor:'pointer'}}>첨삭 보기</summary>
+              <div className="gv" style={{marginTop:10}} dangerouslySetInnerHTML={{__html: renderGrade(a.feedback)}} /></details>}
+          <details><summary className="muted" style={{cursor:'pointer'}}>서면 전문 보기</summary>
+            <div className="pre" style={{marginTop:10,padding:12,background:'var(--sf2)',borderRadius:8}}>
+              {a.text}</div></details>
+          <div className="row" style={{marginTop:10}}>
+            {a.examId && <button className="btn" onClick={()=>{ window.scrollTo(0,0); onOpen((byId||{})[a.examId] || {id:a.examId}); }}>다시 풀기</button>}
+            <button className="btn" onClick={()=>del(a.at)}>삭제</button>
+          </div>
+        </div>); })}
+    </div>
+  );
+}
+
+/* ── 진도 ───────────────────────────────────────────── */
+// 서면 이름에서 괄호 부분을 떼어 종류로 묶는다 — 「변론요지서(피고인 김갑동)」 → 변론요지서
+const docKind = t => String(t||"").replace(/\s*[\(（].*$/,"").replace(/\s+/g,"").trim() || "기타";
+function Stats({subject, onOpen}){
+  const [idx,setIdx] = useState(null);
+  const [prog,setProg] = useState({});
+  const [recs,setRecs] = useState([]);
+  const [tick,setTick] = useState(0);
+  useEffect(()=>{ const h=()=>setTick(t=>t+1); window.addEventListener('lawhub-sync',h); return ()=>window.removeEventListener('lawhub-sync',h); },[]);
+  useEffect(()=>{
+    let live = true;
+    getJSON(`data/${encodeURIComponent(subject)}/index.json`).then(d=>{ if(live) setIdx(d.exams||[]); }).catch(()=>{ if(live) setIdx([]); });
+    return ()=>{ live = false; };
+  },[subject]);
+  useEffect(()=>{
+    let live = true;
+    Store.getProgress(subject,1).then(p=>{ if(live) setProg(p||{}); });
+    Store.getRecords({subject, mode:'record'}).then(rs=>{ if(live) setRecs(rs||[]); }).catch(()=>{});
+    return ()=>{ live = false; };
+  },[subject, tick]);
+  if(!idx) return <div className="card">불러오는 중…</div>;
+  const pct=(a,b)=>b?Math.round(a/b*100):0;
+  // 푼 것 = 제출했거나 첨삭을 받은 회차
+  const doneIds = new Set([...Object.keys(prog).filter(k=>prog[k]&&prog[k].done), ...recs.map(r=>r.examId).filter(Boolean)]);
+  const bars = ["변시","모의"].map(k=>{ const all=idx.filter(e=>e.kind===k); return [k==="변시"?"변호사시험":"모의고사", all.filter(e=>doneIds.has(e.id)).length, all.length]; }).filter(b=>b[2]>0);
+  // 서면 종류별 — 그 종류를 낸(첨삭받은) 회차 수 / 출제된 회차 수
+  const kinds = {};
+  for(const e of idx) for(const t of (e.tasks||[])){ const k=docKind(t.title); (kinds[k]=kinds[k]||{all:new Set(),done:new Set()}).all.add(e.id); }
+  for(const r of recs){ if(!r.examId) continue;
+    const e = idx.find(x=>x.id===r.examId); if(!e) continue;
+    const ts = r.feedback
+      ? (e.tasks||[]).filter(t=> r.taskNo!=null ? t.no===r.taskNo : String(r.label||"").endsWith(t.title))
+      : (e.tasks||[]).filter(t=> String(r.text||"").includes(`【${t.title}】`));
+    for(const t of ts){ const k=docKind(t.title); kinds[k] && kinds[k].done.add(e.id); } }
+  const kindRows = Object.entries(kinds).map(([k,v])=>[k,v.done.size,v.all.size]).sort((a,b)=>b[2]-a[2]).slice(0,14);
+  const subs = recs.filter(r=>!r.feedback);
+  const subKey = new Set(subs.map(r=>r.examId));
+  const counted = recs.filter(r=>!r.feedback || !subKey.has(r.examId));
+  const sec = counted.reduce((s,r)=>s+(r.seconds||0),0);
+  const graded = recs.filter(r=>r.feedback && r.score!=null && r.maxScore);
+  const avgPct = graded.length ? Math.round(graded.reduce((s,r)=>s+r.score/r.maxScore,0)/graded.length*100) : null;
+  // 목록과 같은 순서(최근 회부터) — 파일 순서는 「1회, 10회, 11회…」 글자 순이다
+  const untouched = idx.filter(e=>e.kind==="변시" && !doneIds.has(e.id))
+    .sort((a,b)=>(parseInt(b.year)||0)-(parseInt(a.year)||0) || (parseInt(b.round)||0)-(parseInt(a.round)||0));
+  return (
+    <div>
+      <div className="grid2">
+        <div className="card">
+          <div className="title">진도</div>
+          {bars.map(([l,dn,t])=>
+            <div key={l} style={{marginBottom:11}}>
+              <div className="row" style={{justifyContent:'space-between',marginBottom:5}}>
+                <span>{l}</span><span className="muted">{dn}/{t} ({pct(dn,t)}%)</span></div>
+              <div className="bar"><i style={{width:pct(dn,t)+"%"}}/></div>
+            </div>)}
+        </div>
+        <div className="card">
+          <div className="title">누적</div>
+          <div className="kv"><b>제출</b><span>{subs.length}건</span></div>
+          <div className="kv"><b>AI 첨삭</b><span>{graded.length}건{avgPct!=null?` · 평균 ${avgPct}%`:""}</span></div>
+          <div className="kv" style={{borderBottom:'none'}}><b>총 작성 시간</b><span>{Math.floor(sec/3600)}시간 {Math.floor(sec%3600/60)}분</span></div>
+        </div>
+      </div>
+      <div className="card">
+        <div className="title">서면 종류별 <span className="muted" style={{fontWeight:400}}>— 낸 회차 / 출제 회차</span></div>
+        {kindRows.map(([k,dn,t])=>
+          <div key={k} style={{marginBottom:9}}>
+            <div className="row" style={{justifyContent:'space-between',marginBottom:4}}>
+              <span style={{fontSize:13.5}}>{k}</span><span className="muted">{dn}/{t}</span></div>
+            <div className="bar"><i style={{width:pct(dn,t)+"%",background:dn===0?"var(--no)":"var(--gold)"}}/></div>
+          </div>)}
+      </div>
+      {graded.length>0 &&
+        <div className="card">
+          <div className="title">최근 첨삭 점수</div>
+          {graded.slice(0,10).map(r=>
+            <div key={r.at} className="kv"><b>{ymd(r.at)}</b><span>{r.label} · {r.score}/{r.maxScore}점 ({pct(r.score,r.maxScore)}%)</span></div>)}
+        </div>}
+      {untouched.length>0 &&
+        <div className="card">
+          <div className="title">아직 안 푼 변시 회차 <span className="muted" style={{fontWeight:400}}>— 누르면 바로 풀기</span></div>
+          <div className="row">
+            {untouched.map(e=><span key={e.id} className="tag click" onClick={()=>{ window.scrollTo(0,0); onOpen(e); }}>{e.label}</span>)}
+          </div>
+        </div>}
+    </div>
+  );
+}
+
 /* ── 앱 ─────────────────────────────────────────────── */
 function App(){
   // Store.getUser()는 로그인 전에도 null을 준다. "아직 안 읽음"과 구분하려면
@@ -956,6 +1164,9 @@ function App(){
     ()=>INCOMING_SUBJECT || localStorage.getItem('record_subject') || SUBJECTS[0]);
   // 목록에서 고르면 index.json 항목이 오지만, 링크로 들어오면 id 만 안다 — Solve 는 id 로 파일을 받으므로 충분하다
   const [exam,setExam] = useState(()=>INCOMING_SUBJECT ? {id:INCOMING_EXAM} : null);
+  // 목록 · 답안 이력 · 진도 — 전에는 기록형에 이력·진도 화면이 없어 낸 서면을 다시 볼 곳이 없었다(2026-12-18)
+  const [view,setView] = useState("list");
+  useBack(!exam && view!=="list", ()=>{ setView("list"); window.scrollTo(0,0); });
   const back = ()=>{
     setExam(null);
     // 뒤로 간 뒤 새로고침하면 다시 그 회차가 열리지 않게 주소의 ?exam= 을 지운다
@@ -1002,7 +1213,7 @@ function App(){
         </div>
         <div className="row">
           <select className="btn" value={subject}
-            onChange={e=>{ setSubject(e.target.value); setExam(null); }}>
+            onChange={e=>{ setSubject(e.target.value); setExam(null); setView("list"); }}>
             {SUBJECTS.map(s=><option key={s} value={s}>{s}</option>)}
           </select>
           <button className="btn ghost" title="화면 설정 · 글자 크기·화면·자료 미리 받기" style={{fontWeight:700}}
@@ -1012,8 +1223,16 @@ function App(){
         </div>
       </div>
       <div className={"wrap"+(exam?" wide":"")}>
+        {!exam &&
+          <div className="tabs">
+            {[["list","문제 풀기"],["history","답안 이력"],["stats","진도"]].map(([k,l])=>
+              <div key={k} className={"tab"+(view===k?" on":"")}
+                onClick={()=>{ setView(k); window.scrollTo(0,0); }}>{l}</div>)}
+          </div>}
         {exam
           ? <><Solve subject={subject} exam={exam} onBack={back} /><ToTop /></>
+          : view==="history" ? <History subject={subject} onOpen={setExam} />
+          : view==="stats" ? <Stats subject={subject} onOpen={setExam} />
           : <List subject={subject} onOpen={setExam} />}
       </div>
     </div>
