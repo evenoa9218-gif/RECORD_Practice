@@ -1,0 +1,25 @@
+name: 화면 규칙 점검
+
+# tools/uilint — 다섯 앱 공용 화면 규칙(CLAUDE.md 「화면 규칙」). 고치지는 않고 어긴 곳만 알린다.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: evenoa9218-gif/evenoa9218-gif.github.io
+          path: _hub
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 점검
+        run: node tools/uilint/uilint.js --hub _hub
