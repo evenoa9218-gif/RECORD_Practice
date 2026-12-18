@@ -166,6 +166,11 @@ textarea:focus{outline:none;border-color:var(--gold)}
 .lenm-set button{width:26px;height:26px;border-radius:8px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);font:inherit;font-size:14px;line-height:1;cursor:pointer;padding:0}
 .lenm-bar{height:5px;border-radius:3px;background:var(--bd2);margin-top:6px;overflow:hidden}
 .lenm-bar i{display:block;height:100%;background:var(--gold);border-radius:3px}
+/* 손가락 기기: 분량 −/+ 단추(26px)가 손끝으로 집기 작았다(2026-12-18 점검) */
+@media (pointer:coarse){ .lenm-set button{width:36px;height:36px} }
+/* 폰·좁은 화면: 오른쪽 아래에 늘 떠 있는 의견·「법」 단추(바닥에서 14~102px)가 맨 끝 줄(답안 아래 단추 등)을 덮어
+   더 내려 비킬 수 없었다 — 끝 여백을 둔다(2026-12-18). 넓은 화면은 칸마다 따로 굴러서 여기 해당 없음 */
+@media(max-width:900px){ .wrap,.wrap.wide{padding-bottom:112px} }
 </style>
 </head>
 <body>
@@ -460,6 +465,12 @@ function List({subject, onOpen}){
     getJSON(`data/issues_${encodeURIComponent(subject)}.json`)
       .then(d=>{ if(live) setReg(d); })
       .catch(()=>{ if(live) setReg({issues:[]}); });
+    return ()=>{ live = false; };
+  },[subject]);
+  // 진도·받은 첨삭 수만 다른 기기 것이 늦게 도착하면(lawhub-sync) 다시 센다.
+  // 전에는 이것까지 한 effect 라 동기화가 들어올 때마다 고른 쟁점·열어 둔 참고자료가 풀리고 목록이 다시 「불러오는 중」이 됐다(2026-12-18).
+  useEffect(()=>{
+    let live = true;
     Store.getProgress(subject,1).then(p=>{ if(live) setDone(p||{}); });
     // 받은 첨삭을 목록에 표시한다. 목록에서 보이지 않으면 받아 놓고도 다시 찾지 못한다.
     Store.getRecords({subject, mode:'record'}).then(rs=>{
@@ -576,6 +587,7 @@ function List({subject, onOpen}){
 /* ── 풀이 ───────────────────────────────────────────── */
 
 // 긴 글(기록·사례 지문)에서 맨 위로 — 두 화면 넘게 내려가면 오른쪽 아래(의견 단추 위)에 뜬다(2026-12-10 점검: 기록 하나가 폰에서 2만 8천px)
+// 「법」 단추(/lawgo.js, 바닥에서 62~102px)와 겹쳐 그 밑에 가려졌다 — 그 위(124px)로 올린다(2026-12-18). 글자 크기(zoom 0.9~1.3)를 곱해도 겹치지 않는 값
 function ToTop(){
   const [on,setOn] = useState(false);
   useEffect(()=>{
@@ -585,7 +597,7 @@ function ToTop(){
   },[]);
   if(!on) return null;
   return <button type="button" aria-label="맨 위로" title="맨 위로" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}
-    style={{position:'fixed',right:12,bottom:66,zIndex:50,width:40,height:40,borderRadius:20,border:'1px solid var(--bd)',
+    style={{position:'fixed',right:12,bottom:124,zIndex:50,width:40,height:40,borderRadius:20,border:'1px solid var(--bd)',
       background:'var(--sf)',color:'var(--tx2)',fontSize:17,lineHeight:1,cursor:'pointer',boxShadow:'0 2px 10px rgba(0,0,0,.14)',opacity:.88}}>↑</button>;
 }
 
@@ -656,11 +668,13 @@ function Solve({subject, exam, onBack}){
   // 600ms 디바운스 사이에 탭을 닫으면 마지막 타이핑이 날아간다 —
   // 이탈 신호에 즉시 한 번 더 저장한다. (모바일은 visibilitychange 가 유일하게 믿을 만하다)
   const pending = React.useRef(null);
+  // 저장 타이머는 ref 에 둔다 — 전에는 setAnswer._t(함수 속성)에 두어 렌더마다 새 함수라 앞 타이머를 못 지워, 글자마다 저장했다
+  const saveT = React.useRef(0);
   const flushDraft = React.useCallback(()=>{
     const p = pending.current;
     if(!p) return;
     pending.current = null;
-    clearTimeout(setAnswer._t);
+    clearTimeout(saveT.current);
     Store.setDraft(p.k, p.v);
   },[]);
   React.useEffect(()=>{
@@ -673,10 +687,13 @@ function Solve({subject, exam, onBack}){
 
   const setAnswer = (k,v)=>{
     setAnswers(a=>({...a,[k]:v})); setSaved(false);
-    pending.current = { k:`${exam.id}::${k}`, v };
-    clearTimeout(setAnswer._t);
-    setAnswer._t = setTimeout(()=>{ pending.current = null;
-      Store.setDraft(`${exam.id}::${k}`, v); }, 600);
+    const dk = `${exam.id}::${k}`;
+    // 다른 서면으로 옮겨 곧바로 쓰면 앞 서면의 마지막 글이 저장 전에 밀려난다 — 먼저 저장한다
+    if(pending.current && pending.current.k !== dk) Store.setDraft(pending.current.k, pending.current.v);
+    pending.current = { k:dk, v };
+    clearTimeout(saveT.current);
+    saveT.current = setTimeout(()=>{ pending.current = null;
+      Store.setDraft(dk, v); }, 600);
   };
 
   const submit = async()=>{
