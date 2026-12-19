@@ -1,0 +1,16 @@
+name: 화면 실측 점검
+
+# 허브 저장소의 tools/uiprobe 로 다섯 앱을 실제 브라우저에 폰 폭으로 띄워 잰다.
+# 이 저장소는 PR 의 글로, 나머지 앱·허브는 main 으로 한 사이트를 꾸민다. 도구와 규칙은 허브에 하나만 둔다.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    uses: evenoa9218-gif/evenoa9218-gif.github.io/.github/workflows/uiprobe.yml@main

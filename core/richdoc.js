@@ -64,6 +64,8 @@
 .rd-edit-btn{font-size:12px;padding:2px 9px;border-radius:7px;border:1px solid var(--bd2);background:var(--sf);
   color:var(--tx2);cursor:pointer;opacity:.75}
 .rd-edit-btn:hover{opacity:1}
+/* 손가락 화면: 「✎ 수정」 23px → 36px(화면 규칙 1, 2026-12-19 uiprobe) */
+@media (pointer:coarse){.rd-edit-btn{min-height:36px;padding:6px 12px}}
 /* 마우스가 있는 기기에서는 「✎ 수정」을 글에 올렸을 때만 띄운다 — 블록마다 한 줄씩 먹던 여백을 없앤다 */
 @media (hover:hover){
   .rd-bar{position:absolute;top:-6px;right:-2px;margin:0;z-index:3;opacity:0;transition:opacity .12s;pointer-events:none}
