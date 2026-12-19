@@ -54,7 +54,7 @@ if (HUB && fs.existsSync(path.join(HUB, 'sw.js'))) {
 try {
   const base = cp.execSync('git merge-base HEAD origin/main', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
   const changed = cp.execSync(`git diff --name-only ${base}`, { cwd: ROOT }).toString().split('\n').filter(Boolean);
-  const screen = changed.filter(f => /\.(html|js|css|json)$/.test(f) && !/^(tools|units|\.github)\//.test(f) && f !== 'sw.js');
+  const screen = changed.filter(f => /\.(html|js|css|json)$/.test(f) && !/^(tools|units|\.github|\.claude|\.impeccable)\//.test(f) && f !== 'sw.js');
   if (screen.length && fs.existsSync(path.join(ROOT, 'sw.js'))) {
     const d = cp.execSync(`git diff ${base} -- sw.js`, { cwd: ROOT }).toString();
     if (!/^\+.*['"][\w.-]*v\d+['"]/m.test(d)) add('U4', 'sw.js', 1, `화면 파일 ${screen.length}개를 고쳤는데 캐시 이름이 그대로(${screen.slice(0, 3).join(', ')}…)`);
