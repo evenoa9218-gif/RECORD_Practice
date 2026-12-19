@@ -25,7 +25,7 @@ except ImportError:
 
 RAW = Path(os.environ.get(
     'RECORD_PDF',
-    r'C:\Users\82109\Desktop\2026\변시대비 자료 및 pdf\모의고사 기출문제, 모범답안',
+    r'C:\작업\변호사시험\pdf\5. 변시·모의 기출\모의고사 기출문제, 모범답안(과목별)',
 ))
 WORK = Path(__file__).resolve().parents[1] / 'work' / 'casebook'
 
