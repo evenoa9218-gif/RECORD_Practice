@@ -35,20 +35,20 @@
 :root[data-theme="dark"]{
   --bg:#10192a; --sf:#172238; --sf2:#1d2d48; --bd:#284060; --bd2:#1e3254;
   --gold:#7ab8d8; --gold2:#9acce8;
-  --tx:#cce6f8; --tx2:#6aa8cc; --tx3:#366078;
+  --tx:#cce6f8; --tx2:#6aa8cc; --tx3:#639ab9;
   --hd:#0c1424; --ok:#4ade80; --no:#f87171; --shadow:0 1px 3px rgba(0,0,0,.4);
 }
 :root[data-theme="light"]{
   --bg:#ecf4fb; --sf:#ffffff; --sf2:#dceef8; --bd:#b4d0e8; --bd2:#cce0f2;
   --gold:#2464a0; --gold2:#2e74b5;
-  --tx:#192233; --tx2:#3a5870; --tx3:#5878a0;
-  --hd:#16233a; --ok:#16a34a; --no:#dc2626; --shadow:0 1px 3px rgba(30,60,100,.10);
+  --tx:#192233; --tx2:#3a5870; --tx3:#4f6c90;
+  --hd:#16233a; --ok:#117b38; --no:#cf2121; --shadow:0 1px 3px rgba(30,60,100,.10);
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);
-  font-family:'Pretendard Variable',Pretendard,system-ui,-apple-system,"Malgun Gothic",sans-serif;
+  font-family:-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo","Malgun Gothic","Segoe UI",sans-serif;
   line-height:1.7;-webkit-text-size-adjust:100%}
-#root{min-height:100vh}
+#root{min-height:100vh;min-height:100dvh}
 .wrap{max-width:1080px;margin:0 auto;padding:16px;zoom:var(--law-fs,1)}   /* 글자 크기: /prefs.js 화면 설정. 안쪽의 100vh 계산은 같은 값으로 나눠 되돌린다 */
 .wrap.wide{max-width:1840px;padding:16px 20px}
 .hd{background:var(--hd);color:#e8f2fb;padding:13px 18px;display:flex;
@@ -72,9 +72,9 @@ body{margin:0;background:var(--bg);color:var(--tx);
 }
 .btn{background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:8px;
   padding:8px 13px;font-size:13px;cursor:pointer;font-family:inherit}
-.btn:hover{border-color:var(--gold)}
+@media (hover:hover){.btn:hover{border-color:var(--gold)}}
 .btn.pri{background:var(--gold);border-color:var(--gold);color:#fff;font-weight:600}
-.btn.pri:hover{background:var(--gold2)}
+@media (hover:hover){.btn.pri:hover{background:var(--gold2)}}
 .btn:disabled{opacity:.42;cursor:default}
 .btn.ghost{background:transparent;color:#cfe3f5;border-color:rgba(255,255,255,.22)}
 select.btn{padding:7px 10px}
@@ -85,7 +85,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .card{background:var(--sf);border:1px solid var(--bd);border-radius:12px;
   padding:15px;margin-bottom:11px;box-shadow:var(--shadow)}
 .card.click{cursor:pointer}
-.card.click:hover{border-color:var(--gold)}
+@media (hover:hover){.card.click:hover{border-color:var(--gold)}}
 .row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .tag{display:inline-block;font-size:11px;padding:3px 9px;border-radius:999px;
   background:var(--sf2);color:var(--tx2);border:1px solid var(--bd2)}
@@ -139,7 +139,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .empty{text-align:center;color:var(--tx3);padding:44px 16px}
 textarea{width:100%;background:var(--sf);color:var(--tx);border:1px solid var(--bd);
   border-radius:10px;padding:14px;font-size:15px;font-family:inherit;resize:vertical;
-  line-height:28px;min-height:max(320px,calc((100vh - 300px) / var(--law-fs,1)));
+  line-height:28px;min-height:max(320px,calc((100vh - 300px) / var(--law-fs,1)));min-height:max(320px,calc((100dvh - 300px) / var(--law-fs,1)));
   background-image:repeating-linear-gradient(to bottom,
     transparent 0,transparent 27px,var(--bd2) 27px,var(--bd2) 28px);
   background-position:0 14px}
@@ -153,7 +153,7 @@ textarea:focus{outline:none;border-color:var(--gold)}
    위아래로 쌓으면 서면을 쓰면서 기록을 보려고 계속 오르내려야 한다. */
 .solve{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
 .col{display:flex;flex-direction:column;gap:11px;min-width:0;
-  max-height:calc((100vh - 90px) / var(--law-fs,1));overflow-y:auto;padding-right:4px}
+  max-height:calc((100vh - 90px) / var(--law-fs,1));max-height:calc((100dvh - 90px) / var(--law-fs,1));overflow-y:auto;padding-right:4px}
 .col .card{margin-bottom:0}
 @media(max-width:900px){
   .solve{grid-template-columns:1fr}
@@ -191,6 +191,24 @@ textarea:focus{outline:none;border-color:var(--gold)}
 .kv{display:flex;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--bd2)}
 .kv b{color:var(--tx2);font-weight:500;min-width:74px}
 @media (pointer:coarse){ .tab{min-height:44px;display:flex;align-items:center} }
+
+/* ── 애플 화면 기준(HIG) 리뷰 반영 — 2026-12-20 ─────────────────────────
+   ① 키보드(아이패드·PC)로 옮겨 다닐 때 지금 자리가 보이게(:focus-visible)
+   ② 손가락 화면: 누르는 순간 바로 흐려지는 눌림 표시 — 전에는 손을 뗄 때까지 아무 변화가 없었다
+      머리 단추·주 단추는 손끝 44px(애플 기본 44pt, 다른 단추는 화면 규칙 1의 40px 그대로)
+   ③ 기기 「대비 증가」면 흐린 글자·선을 진하게
+   ④ 화면 읽기(VoiceOver)용으로만 읽히는 글(.sr-only) */
+:where(button,a,summary,select,[role=button],[role=tab],[tabindex]:not([tabindex="-1"]),input[type=checkbox],input[type=radio]):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (pointer:coarse){
+  button:not(:disabled):active,a.btn:active,.tag.click:active,summary:active{opacity:.7}
+  .hd .btn,.btn.pri{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} }
+@media (prefers-contrast:more){
+  :root[data-theme="dark"]{--tx2:#a9cfe6;--tx3:#8fb8d2;--bd:#5a7ea6}
+  :root[data-theme="light"]{--tx2:#24384c;--tx3:#33506e;--bd:#6f94b8}
+}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 </style>
 </head>
 <body>
@@ -639,7 +657,7 @@ function ToTop(){
     return ()=>window.removeEventListener('scroll', f);
   },[]);
   if(!on) return null;
-  return <button type="button" aria-label="맨 위로" title="맨 위로" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}
+  return <button type="button" aria-label="맨 위로" title="맨 위로" onClick={()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
     style={{position:'fixed',right:12,bottom:124,zIndex:50,width:40,height:40,borderRadius:20,border:'1px solid var(--bd)',
       background:'var(--sf)',color:'var(--tx2)',fontSize:17,lineHeight:1,cursor:'pointer',boxShadow:'0 2px 10px rgba(0,0,0,.14)',opacity:.88}}>↑</button>;
 }
@@ -945,6 +963,7 @@ function Solve({subject, exam, onBack}){
                 <button className="btn" onClick={runGrade}
                   disabled={!(answers[key]||"").trim() || grade?.running}>
                   {grade?.running ? "채점 중…" : "AI 채점"}</button>}
+              <span className="sr-only" aria-live="polite">{grade?.running ? "채점 중" : ""}</span>
               {GRADER_URL && basisNote && <span className="tag warn">채점 근거 부족</span>}
               <button className="btn" onClick={async()=>{
                 setAnswer(key,""); await Store.clearDraft(`${exam.id}::${key}`);
@@ -974,7 +993,7 @@ function Solve({subject, exam, onBack}){
             <div className="card">
               <div className="row" style={{justifyContent:'space-between',marginBottom:8}}>
                 <strong>{shown.at ? "지난 첨삭" : "AI 첨삭"} — {cur.title}</strong>
-                <div className="row">
+                <div className="row" aria-live="polite">
                   {shown.at && <span className="muted">{ymd(shown.at)}</span>}
                   {shown.score !== null && shown.score !== undefined &&
                     <span className="tag gold">{shown.score} / {cur.points || 100}점</span>}
@@ -993,7 +1012,7 @@ function Solve({subject, exam, onBack}){
                   <span className="muted">첨삭 {pastHere.length}번 받았습니다</span>
                 </div>}
               {shown.error &&
-                <div className="pre" style={{color:'var(--no)',marginBottom:8}}>{shown.error}</div>}
+                <div className="pre" role="alert" style={{color:'var(--no)',marginBottom:8}}>{shown.error}</div>}
               <div className="gv" dangerouslySetInnerHTML={{__html: renderGrade(shown.text) + (shown.running ? '<span class="gv-p">▌</span>' : '')}} />
               {isLive && !shown.running && shown.score !== null && shown.score !== undefined &&
                 <div className="muted" style={{marginTop:8}}>
