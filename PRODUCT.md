@@ -33,7 +33,7 @@ web
 ## Operating Context
 
 - 정적 사이트: GitHub Pages, 한 오리진 아래 다섯 저장소(/, /MCQ/, /Core_Notes/, /CASE_Practice/, /RECORD_Practice/). PWA(서비스워커·홈 화면 설치).
-- 화면은 빌드 없는 HTML과 브라우저 안 React(babel)로 그린다. 선택형·사례형·기록형은 index.src.html 이 원본이고 index.html 은 빌드본이다.
+- 화면은 번들러 없는 HTML과 React 로 그린다. JSX 는 미리 바꿔 올린다 — 선택형·사례형·기록형은 index.src.html 이, 선택형 형사·공법은 criminal.src.html·public-law.src.html 이 원본이고 .src 가 없는 쪽이 빌드본이다.
 - 계정·학습 기록·AI 채점은 Cloudflare 워커(CASE_Practice/worker)와 D1 에 있다.
 - 화면 규칙은 각 저장소 CLAUDE.md 와 `tools/uilint`(CI 「화면 규칙 점검」)가 정한다: 손가락 단추 크기, 오른쪽 아래 떠 있는 의견·「법」 단추 자리, 뒤로가기 한 칸 원칙, 입력칸 16px 이상, sw.js 캐시 이름 올리기.
 - 과목 색: 민사법·형사법·공법·선택법을 색으로 가른다(html[data-track]).
@@ -44,7 +44,7 @@ web
 - 교재·문제 원문은 원본 그대로 보존한다. 원본과 대조하지 않은 글자 교정은 하지 않는다.
 - 다섯 앱이 허브 공용 스크립트(/auth.js, /prefs.js, /lawgo.js, /feedback.js, /readable.js)를 같이 쓴다. 하나를 바꾸면 다섯 앱 html 의 `?v=` 를 같이 올린다.
 - 배포는 저장소 main 에 올리면 바로 된다. 화면을 바꾸는 일은 이용자에게 먼저 보여 주고 허락받은 뒤에 배포한다.
-- 정해지지 않은 것: 앱 묶음 전체의 디자인 체계 문서(DESIGN.md)는 아직 없다.
+- 화면 원칙은 docs/DESIGN.md, 보안 원칙은 docs/SECURITY.md 에 있다.
 
 ## Brand Commitments
 

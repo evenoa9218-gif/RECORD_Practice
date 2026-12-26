@@ -2,6 +2,12 @@
 
 변호사시험 공부 앱 묶음(허브 evenoa9218-gif.github.io + MCQ·Core_Notes·CASE_Practice·RECORD_Practice, 윤리)의 한 저장소다. 아래 규칙은 여섯 저장소에 같은 글로 들어 있다 — 고칠 때는 여섯 곳을 같이 고친다.
 
+## 원칙과 확인 (윤리 저장소에는 아래 글이 없다 — 허브 저장소의 것을 본다)
+
+- 고치기 전에: 무엇을 위한 앱인지는 `PRODUCT.md`, 화면은 `docs/DESIGN.md`, 보안과 「물어볼 일·안 물어도 되는 일」은 `docs/SECURITY.md`.
+- 고친 뒤에: `/verify`(`.claude/skills/verify`)대로 실제 화면에 띄워 눌러 보고, 본 것만 됐다고 말한다. 못 본 것은 못 봤다고 적는다.
+- 첫 화면이 늦어졌는지는 허브 `tools/perfprobe`(CI 「속도 점검」)가 잰다. 첫 화면이 안 쓰는 자료는 첫 화면 뒤에 받는다.
+
 ## 화면 규칙 (다섯 앱 공용 — 허브·선택형·암기장·사례형·기록형, 윤리도 같음)
 
 고치기 전에 읽고, 고친 뒤 `node tools/uilint/uilint.js --hub ../evenoa9218-gif.github.io` 로 확인한다. 같은 규칙을 CI(화면 규칙 점검)도 돈다.
@@ -12,7 +18,7 @@ uilint 는 코드만 읽는다. 그린 화면은 CI 「화면 실측 점검」(�
 3. **뒤로가기:** 화면·겹창 하나 = 기록 한 칸. 겹창을 앱 단추(✕·바탕·Esc)로 닫으면 `history.back()` 으로 그 칸을 지운다(새 칸을 쌓지 않는다). 같은 화면으로 돌아온 popstate 는 상태를 다시 세우지 않는다(스크롤·펼침 유지). `/lawgo.js`·`/prefs.js` 창은 capture 단계에서 먼저 뒤로를 가져간다(`window.__lawLayers`) — 앱 popstate 는 bubble 단계에 둔다. React 안 겹창의 카드에 `stopPropagation` 을 걸지 않는다(법령 밑줄 클릭이 죽는다) — 바탕 닫기는 `e.target===e.currentTarget` 로 가른다. 확인 창(「새로 시작할까요?」「제출할까요?」)·범위 고르기 창·⚙ 설정 팝업도 겹창이다 — 칸을 쌓고, 고른 일은 칸을 지운 뒤에 한다.
 4. **CSS:** `font:600 13px inherit` 같은 줄임꼴에 inherit 를 섞지 않는다(통째로 버려짐) — `font-family:inherit;font-weight;font-size` 로 나눈다. 입력칸 글자는 16px 이상(아이폰 확대 방지) — 고르기 칸(`<select>`)·검색 칸·날짜 칸도 같다. 글자 크기를 안 주면 브라우저 기본 13.3px 이다.
 5. **판 올리기:** 화면 파일을 고치면 그 저장소 `sw.js` 캐시 이름을 올리고 맨 앞에 한 줄 메모를 단다. 허브 공용 스크립트(`/auth.js /prefs.js /lawgo.js /feedback.js /readable.js`)를 고치면 허브 `sw.js` 의 `?v=` 를 올리고, **다섯 앱 html 의 `?v=` 도 같이** 올린다(U3).
-6. **index.src.html 이 있는 앱(선택형·사례형·기록형):** 원본은 index.src.html. index.html 은 빌드본이므로 둘에 같은 고침이 들어가야 한다.
+6. **index.src.html 이 있는 앱(선택형·사례형·기록형):** 원본은 index.src.html. index.html 은 빌드본이므로 둘에 같은 고침이 들어가야 한다. 선택형 형사·공법은 criminal.src.html·public-law.src.html 만 고치고 `node tools/build/build.js` 로 빌드한다(빌드본을 손으로 고치지 않는다, 2026-12-27).
 
 ## 교재 원문(PDF에서 가져온 글) 규칙
 
