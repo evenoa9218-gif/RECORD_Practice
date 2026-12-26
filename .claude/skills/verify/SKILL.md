@@ -19,14 +19,14 @@ description: 변호사시험 앱(허브·선택형·암기장·사례형·기록
 node tools/uilint/uilint.js --hub ../evenoa9218-gif.github.io   # 화면 규칙 (모든 저장소)
 node tools/countcheck/countcheck.js                             # 선택형: 문항 수
 node tools/build/build.js --check                               # 선택형: 형사·공법 빌드본이 원본과 맞는지
-node tools/verify_units.js                                      # 암기장: units/ 를 고쳤을 때
+node tools/verify_units.js                                      # 암기장: units/ 를 고치고 번들을 다시 만든 직후
 ```
 
 원본과 빌드본이 따로 있으면(선택형·사례형·기록형의 `index.src.html` → `index.html`, 선택형 형사·공법의 `*.src.html`) 고침이 **양쪽에** 있는지 본다.
 
 ## 3. 띄우기
 
-앱은 허브의 공용 스크립트(`/auth.js` 등)가 있어야 뜬다. 앱 폴더만 띄우지 말고 사이트를 꾸민다. 허브 저장소에서:
+앱은 허브의 공용 스크립트(`/auth.js` 등)가 있어야 뜬다. 앱 폴더만 띄우지 말고 사이트를 꾸민다. 고친 앱 저장소에서, 허브를 옆 폴더에 받아 둔 채로:
 
 ```bash
 S=$(mktemp -d); H=../evenoa9218-gif.github.io
@@ -37,11 +37,7 @@ node $H/tools/verify/drive.js --site $S --url /MCQ/criminal.html --click "형법
 ```
 
 `drive.js` 는 가짜 계정으로 로그인 창을 건너뛰고, 계정 서버·Firebase 를 막고, 폰(390)·좁은 폰(360)·PC(1280)에서 차례로 누른 뒤 단계마다 그림과 오류를 남긴다. **그림을 열어서 본다.** 사용법은 파일 머리에 있다.
-`playwright` 와 Chromium 이 있어야 한다. 이 환경에서 받을 수 없으면 가지를 올리고 GitHub Actions 로 잰다. 그것도 안 되면 「화면은 못 봤다」고 말한다.
-
-```bash
-gh api -X POST repos/evenoa9218-gif/<저장소>/actions/workflows/uiprobe.yml/dispatches -f ref=<가지>
-```
+`playwright` 와 Chromium 이 있어야 한다. 이 환경에서 받을 수 없으면(클라우드 세션은 네트워크 설정에 `registry.npmjs.org`·`cdn.playwright.dev` 가 있어야 받는다) SOL 에게 그 설정을 말하거나, PR 을 만들어 「화면 실측 점검」이 재게 한다. 그것도 안 되면 「화면은 못 봤다」고 말한다.
 
 ## 4. 되는지, 그리고 망가지는지
 
